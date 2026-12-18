@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -49,6 +49,7 @@ export default function GalleryMasonryView({
 
   const [activeTab, setActiveTab] = useState("ALL"); // 'ALL' | 'SELECTED'
   const [lightboxIndex, setLightboxIndex] = useState(null);
+  const [isToolbarDismissed, setIsToolbarDismissed] = useState(false);
   const [retouchModalPhoto, setRetouchModalPhoto] = useState(null);
   const [retouchText, setRetouchText] = useState("");
 
@@ -74,6 +75,26 @@ export default function GalleryMasonryView({
     }
     return true;
   });
+
+  // Keyboard navigation & Escape close untuk Lightbox satu foto
+  useEffect(() => {
+    if (lightboxIndex === null) return;
+
+    function handleKeyDown(e) {
+      if (e.key === "Escape") {
+        setLightboxIndex(null);
+      } else if (e.key === "ArrowLeft") {
+        setLightboxIndex((prev) => (prev > 0 ? prev - 1 : prev));
+      } else if (e.key === "ArrowRight") {
+        setLightboxIndex((prev) =>
+          prev < displayedPhotos.length - 1 ? prev + 1 : prev
+        );
+      }
+    }
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [lightboxIndex, displayedPhotos.length]);
 
   // Toggle Pilihan Foto untuk Album
   async function handleToggleSelect(photo) {
@@ -381,74 +402,105 @@ export default function GalleryMasonryView({
 
       {/* 3. FLOATING PROOFING TOOLBAR (PBI-17) */}
       {!isProofingLocked && (
-        <div className="fixed bottom-6 inset-x-4 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 z-40">
-          <div className="p-3.5 sm:p-4 rounded-3xl bg-neutral-950/95 border border-amber-500/40 backdrop-blur-2xl shadow-2xl shadow-black flex flex-col sm:flex-row sm:items-center gap-4 min-w-[320px] sm:min-w-[500px]">
-            <div className="flex-1 space-y-1.5">
-              <div className="flex justify-between items-center text-xs">
-                <span className="font-bold text-white flex items-center gap-1.5">
-                  <Camera className="w-3.5 h-3.5 text-amber-400" />
-                  <span>Kurasi Album Cetak</span>
-                </span>
-                <span className="font-mono font-bold text-amber-400">
-                  {selectedCount} / {maxQuota} Foto
-                </span>
-              </div>
-              {/* Progress Bar */}
-              <div className="w-full h-1.5 rounded-full bg-neutral-800 overflow-hidden">
-                <div
-                  className="h-full bg-gradient-to-r from-amber-500 to-amber-300 transition-all duration-300"
-                  style={{ width: `${Math.min(100, (selectedCount / maxQuota) * 100)}%` }}
-                />
-              </div>
-            </div>
-
+        isToolbarDismissed ? (
+          <div className="fixed bottom-6 right-4 sm:right-6 z-40">
             <button
               type="button"
-              onClick={handleFinalizeProofing}
-              disabled={isFinalizing || selectedCount === 0}
-              className="py-2.5 px-6 rounded-2xl bg-gradient-to-r from-amber-500 to-amber-400 hover:from-amber-400 hover:to-amber-300 disabled:opacity-50 text-neutral-950 text-xs font-black uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-lg shadow-amber-500/30 transition-all cursor-pointer"
+              onClick={() => setIsToolbarDismissed(false)}
+              className="px-4 py-2.5 rounded-full bg-neutral-950/95 border border-amber-500/40 backdrop-blur-2xl shadow-2xl text-xs font-bold text-amber-400 hover:bg-neutral-900 flex items-center gap-2 transition-all cursor-pointer"
             >
-              {isFinalizing ? (
-                <>
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  <span>Memproses...</span>
-                </>
-              ) : (
-                <>
-                  <Send className="w-3.5 h-3.5" />
-                  <span>Finalisasi Kurasi</span>
-                </>
-              )}
+              <Camera className="w-3.5 h-3.5" />
+              <span>Kurasi ({selectedCount} / {maxQuota})</span>
             </button>
           </div>
-        </div>
+        ) : (
+          <div className="fixed bottom-6 inset-x-4 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 z-40">
+            <div className="p-3.5 sm:p-4 rounded-3xl bg-neutral-950/95 border border-amber-500/40 backdrop-blur-2xl shadow-2xl shadow-black flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4 min-w-[320px] sm:min-w-[520px]">
+              <div className="flex-1 space-y-1.5">
+                <div className="flex justify-between items-center text-xs">
+                  <span className="font-bold text-white flex items-center gap-1.5">
+                    <Camera className="w-3.5 h-3.5 text-amber-400" />
+                    <span>Kurasi Album Cetak</span>
+                  </span>
+                  <span className="font-mono font-bold text-amber-400">
+                    {selectedCount} / {maxQuota} Foto
+                  </span>
+                </div>
+                {/* Progress Bar */}
+                <div className="w-full h-1.5 rounded-full bg-neutral-800 overflow-hidden">
+                  <div
+                    className="h-full bg-gradient-to-r from-amber-500 to-amber-300 transition-all duration-300"
+                    style={{ width: `${Math.min(100, (selectedCount / maxQuota) * 100)}%` }}
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleFinalizeProofing}
+                  disabled={isFinalizing || selectedCount === 0}
+                  className="flex-1 sm:flex-none py-2.5 px-5 rounded-2xl bg-gradient-to-r from-amber-500 to-amber-400 hover:from-amber-400 hover:to-amber-300 disabled:opacity-50 text-neutral-950 text-xs font-black uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-lg shadow-amber-500/30 transition-all cursor-pointer"
+                >
+                  {isFinalizing ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <span>Memproses...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Send className="w-3.5 h-3.5" />
+                      <span>Finalisasi Kurasi</span>
+                    </>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setIsToolbarDismissed(true)}
+                  title="Tutup panel kurasi sementara"
+                  aria-label="Tutup panel kurasi"
+                  className="p-2.5 rounded-2xl bg-neutral-800/80 hover:bg-neutral-700 border border-white/10 text-neutral-300 hover:text-white transition-colors cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          </div>
+        )
       )}
 
       {/* 4. FULLSCREEN LIGHTBOX MODAL */}
       {lightboxIndex !== null && displayedPhotos[lightboxIndex] && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-6 bg-black/95 backdrop-blur-xl"
+          className="fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-6 bg-black/95 backdrop-blur-xl"
           onClick={() => setLightboxIndex(null)}
         >
+          {/* Fixed Top-Right Close Button (Selalu Terlihat di Atas Navbar) */}
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setLightboxIndex(null);
+            }}
+            aria-label="Tutup foto dan kembali ke galeri"
+            className="fixed top-5 right-5 z-[80] inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-neutral-900/90 hover:bg-neutral-800 border border-white/15 hover:border-amber-500/40 text-xs font-bold text-white shadow-xl transition-all cursor-pointer"
+          >
+            <X className="w-4 h-4 text-amber-400" />
+            <span>Tutup</span>
+          </button>
+
           <div
             className="relative max-w-5xl max-h-[90vh] w-full flex flex-col items-center justify-center"
             onClick={(e) => e.stopPropagation()}
           >
-            {/* Close Lightbox */}
-            <button
-              type="button"
-              onClick={() => setLightboxIndex(null)}
-              className="absolute -top-10 right-0 p-2 rounded-full bg-neutral-800 text-neutral-300 hover:text-white transition-colors cursor-pointer"
-            >
-              <X className="w-5 h-5" />
-            </button>
-
             {/* Prev / Next Controls */}
             {lightboxIndex > 0 && (
               <button
                 type="button"
                 onClick={() => setLightboxIndex((prev) => prev - 1)}
-                className="absolute left-2 sm:-left-12 top-1/2 -translate-y-1/2 p-3 rounded-full bg-neutral-900/80 hover:bg-neutral-800 border border-white/10 text-white transition-colors cursor-pointer"
+                aria-label="Foto sebelumnya"
+                className="absolute left-2 sm:-left-12 top-1/2 -translate-y-1/2 z-10 p-3 rounded-full bg-neutral-900/85 hover:bg-neutral-800 border border-white/10 text-white transition-colors cursor-pointer"
               >
                 <ChevronLeft className="w-5 h-5" />
               </button>
@@ -458,7 +510,8 @@ export default function GalleryMasonryView({
               <button
                 type="button"
                 onClick={() => setLightboxIndex((prev) => prev + 1)}
-                className="absolute right-2 sm:-right-12 top-1/2 -translate-y-1/2 p-3 rounded-full bg-neutral-900/80 hover:bg-neutral-800 border border-white/10 text-white transition-colors cursor-pointer"
+                aria-label="Foto berikutnya"
+                className="absolute right-2 sm:-right-12 top-1/2 -translate-y-1/2 z-10 p-3 rounded-full bg-neutral-900/85 hover:bg-neutral-800 border border-white/10 text-white transition-colors cursor-pointer"
               >
                 <ChevronRight className="w-5 h-5" />
               </button>
@@ -476,29 +529,40 @@ export default function GalleryMasonryView({
               />
             </div>
 
-            {/* Bottom Info & Selection Toggle in Lightbox */}
-            <div className="w-full mt-4 flex items-center justify-between text-xs text-neutral-300 px-2">
+            {/* Bottom Info, Close & Selection Toggle in Lightbox */}
+            <div className="w-full mt-4 flex flex-wrap items-center justify-between gap-3 text-xs text-neutral-300 px-2">
               <span className="font-mono text-neutral-400">
                 {displayedPhotos[lightboxIndex].file_name} ({lightboxIndex + 1} dari {displayedPhotos.length})
               </span>
 
-              <button
-                type="button"
-                disabled={isProofingLocked}
-                onClick={() => handleToggleSelect(displayedPhotos[lightboxIndex])}
-                className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
-                  selections[displayedPhotos[lightboxIndex].id] !== undefined
-                    ? "bg-amber-400 text-neutral-950 font-black shadow-lg shadow-amber-500/30"
-                    : "bg-neutral-800 text-neutral-300 hover:text-white"
-                }`}
-              >
-                <CheckCircle2 className="w-3.5 h-3.5" />
-                <span>
-                  {selections[displayedPhotos[lightboxIndex].id] !== undefined
-                    ? "Terpilih untuk Album"
-                    : "Pilih Foto Ini"}
-                </span>
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setLightboxIndex(null)}
+                  className="px-4 py-2 rounded-xl bg-neutral-800 hover:bg-neutral-700 border border-white/10 text-xs font-bold text-neutral-200 hover:text-white flex items-center gap-1.5 transition-all cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                  <span>Tutup</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={isProofingLocked}
+                  onClick={() => handleToggleSelect(displayedPhotos[lightboxIndex])}
+                  className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+                    selections[displayedPhotos[lightboxIndex].id] !== undefined
+                      ? "bg-amber-400 text-neutral-950 font-black shadow-lg shadow-amber-500/30"
+                      : "bg-neutral-800 text-neutral-300 hover:text-white"
+                  }`}
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <span>
+                    {selections[displayedPhotos[lightboxIndex].id] !== undefined
+                      ? "Terpilih untuk Album"
+                      : "Pilih Foto Ini"}
+                  </span>
+                </button>
+              </div>
             </div>
           </div>
         </div>
