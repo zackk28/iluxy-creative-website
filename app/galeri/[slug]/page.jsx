@@ -1,5 +1,5 @@
 import React, { Suspense } from "react";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getAuthenticatedUserWithRole } from "@/lib/supabase/roles";
@@ -44,6 +44,14 @@ function GallerySkeleton() {
 async function GalleryContent({ params }) {
   await connection();
   const { slug } = await params;
+
+  const supabase = await createClient();
+  const { user, role } = await getAuthenticatedUserWithRole(supabase);
+
+  if (!user) {
+    redirect(`/login?redirect=/galeri/${slug}`);
+  }
+
   const gallery = await getGalleryBySlug(slug);
 
   if (!gallery) {
@@ -51,11 +59,7 @@ async function GalleryContent({ params }) {
   }
 
   // Cek otorisasi: hanya pre-load foto & seleksi jika user adalah Admin, pemilik booking, atau memegang signed PIN cookie
-  const supabase = await createClient();
-  const [{ user, role }, hasPinCookie] = await Promise.all([
-    getAuthenticatedUserWithRole(supabase),
-    hasGalleryAccessCookie(gallery.id),
-  ]);
+  const hasPinCookie = await hasGalleryAccessCookie(gallery.id);
 
   const isAdmin = role === "ADMIN";
   const isOwner = Boolean(user && gallery.bookings?.customers?.user_id === user.id);

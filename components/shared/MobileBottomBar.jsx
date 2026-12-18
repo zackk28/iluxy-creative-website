@@ -16,13 +16,20 @@ import {
   UploadCloud,
   Layers,
   Users,
-  ExternalLink
+  ExternalLink,
+  Home,
+  LogIn,
+  UserPlus,
+  Award
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { useLandingScrollSpy } from "@/lib/hooks/useLandingScrollSpy";
 
 export default function MobileBottomBar() {
   const pathname = usePathname();
+  const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [role, setRole] = useState("CLIENT");
+  const { handleNavClick, isLandingItemActive } = useLandingScrollSpy(pathname);
 
   useEffect(() => {
     const supabase = createClient();
@@ -30,9 +37,11 @@ export default function MobileBottomBar() {
     async function syncRole() {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) {
+        setIsLoggedIn(false);
         setRole("CLIENT");
         return;
       }
+      setIsLoggedIn(true);
       const { data: dbUser } = await supabase
         .from("users")
         .select("role")
@@ -52,6 +61,13 @@ export default function MobileBottomBar() {
     };
   }, []);
 
+  const guestNavItems = [
+    { label: "Beranda", href: "/", icon: Home },
+    { label: "Keunggulan", href: "/#keunggulan", icon: Award },
+    { label: "Paket", href: "/#paket", icon: Camera },
+    { label: "Daftar", href: "/register", icon: UserPlus },
+  ];
+
   const adminNavItems = [
     { label: "Dashboard", href: "/admin/dashboard", icon: LayoutDashboard },
     { label: "Verifikasi", href: "/admin/verifikasi", icon: CreditCard },
@@ -67,19 +83,30 @@ export default function MobileBottomBar() {
     { label: "Akun", href: "/dashboard", icon: User },
   ];
 
-  const navItems = role === "ADMIN" ? adminNavItems : clientNavItems;
+  const navItems = !isLoggedIn
+    ? guestNavItems
+    : role === "ADMIN"
+    ? adminNavItems
+    : clientNavItems;
 
   return (
     <nav className="md:hidden fixed bottom-4 inset-x-4 z-50">
       <div className="bg-neutral-950/90 backdrop-blur-2xl border border-white/10 rounded-3xl p-1.5 shadow-2xl shadow-black/90 flex items-center justify-around relative">
         {navItems.map((item) => {
-          const isActive = pathname === item.href || (item.href !== "/admin/dashboard" && item.href !== "/dashboard" && pathname.startsWith(item.href));
+          const isLandingLink = item.href === "/" || item.href.startsWith("/#");
+          const isActive = isLandingLink
+            ? isLandingItemActive(item.href)
+            : pathname === item.href ||
+              (item.href !== "/admin/dashboard" &&
+                item.href !== "/dashboard" &&
+                pathname.startsWith(item.href));
           const Icon = item.icon;
 
           return (
             <Link
               key={item.href}
               href={item.href}
+              onClick={(e) => handleNavClick(e, item.href)}
               className="relative flex flex-col items-center justify-center py-2 px-2.5 rounded-2xl flex-1 transition-all"
             >
               {isActive && (
@@ -112,12 +139,14 @@ export default function MobileBottomBar() {
 
         {/* Floating Quick Action Button on Mobile */}
         <Link
-          href={role === "ADMIN" ? "/katalog" : "/booking"}
+          href={!isLoggedIn ? "/login" : role === "ADMIN" ? "/katalog" : "/booking"}
           className="absolute -top-5 right-6 w-11 h-11 rounded-full bg-gradient-to-tr from-amber-500 to-amber-300 flex items-center justify-center text-neutral-950 shadow-lg shadow-amber-500/40 active:scale-90 transition-transform"
-          aria-label={role === "ADMIN" ? "Lihat Web Publik" : "Pesan Slot Sesi"}
-          title={role === "ADMIN" ? "Lihat Web Publik" : "Pesan Slot Sesi"}
+          aria-label={!isLoggedIn ? "Masuk Akun" : role === "ADMIN" ? "Lihat Web Publik" : "Pesan Slot Sesi"}
+          title={!isLoggedIn ? "Masuk Akun" : role === "ADMIN" ? "Lihat Web Publik" : "Pesan Slot Sesi"}
         >
-          {role === "ADMIN" ? (
+          {!isLoggedIn ? (
+            <LogIn className="w-5 h-5" />
+          ) : role === "ADMIN" ? (
             <ExternalLink className="w-5 h-5" />
           ) : (
             <Sparkles className="w-5 h-5 animate-pulse" />

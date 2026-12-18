@@ -1,4 +1,5 @@
 import React, { Suspense } from "react";
+import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import PrivateGalleryEntryClient from "@/components/gallery/PrivateGalleryEntryClient";
@@ -15,6 +16,10 @@ async function PrivateGalleryEntryServer() {
   const {
     data: { user },
   } = await supabase.auth.getUser();
+
+  if (!user) {
+    redirect("/login?redirect=/galeri-privat");
+  }
 
   let userGalleries = [];
   if (user) {

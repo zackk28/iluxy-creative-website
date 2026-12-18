@@ -1,4 +1,5 @@
 import React, { Suspense } from "react";
+import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import KatalogView from "@/components/katalog/KatalogView";
@@ -13,6 +14,14 @@ export const metadata = {
 async function KatalogContent() {
   await connection();
   const supabase = await createClient();
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    redirect("/login?redirect=/katalog");
+  }
 
   const [{ data: categories }, { data: packages }] = await Promise.all([
     supabase

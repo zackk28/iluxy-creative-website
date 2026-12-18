@@ -1,4 +1,5 @@
 import React, { Suspense } from "react";
+import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getActivePackagesForBooking } from "@/lib/actions/booking";
@@ -26,6 +27,10 @@ async function BookingWizardServer() {
   const {
     data: { user },
   } = await supabase.auth.getUser();
+
+  if (!user) {
+    redirect("/login?redirect=/booking");
+  }
 
   const packages = await getActivePackagesForBooking();
 

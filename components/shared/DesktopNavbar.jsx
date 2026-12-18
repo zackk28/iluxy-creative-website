@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { motion, useMotionValue, useMotionTemplate } from "framer-motion";
+import { motion, useMotionValue, useMotionTemplate, useScroll, useSpring } from "framer-motion";
 import { 
   Camera, 
   CalendarDays, 
@@ -16,9 +16,21 @@ import {
   UploadCloud,
   Layers,
   Users,
-  ExternalLink
+  ExternalLink,
+  Home,
+  LogIn,
+  UserPlus,
+  Award
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { useLandingScrollSpy } from "@/lib/hooks/useLandingScrollSpy";
+
+const guestNavItems = [
+  { label: "Beranda", href: "/", icon: Home },
+  { label: "Keunggulan", href: "/#keunggulan", icon: Award },
+  { label: "Paket", href: "/#paket", icon: Camera },
+  { label: "Daftar", href: "/register", icon: UserPlus },
+];
 
 const clientNavItems = [
   { label: "Katalog", href: "/katalog", icon: Camera },
@@ -40,6 +52,13 @@ export default function DesktopNavbar() {
   const [isScrolled, setIsScrolled] = useState(false);
   const [hoveredIndex, setHoveredIndex] = useState(null);
   const [userProfile, setUserProfile] = useState(null);
+  const { handleNavClick, isLandingItemActive } = useLandingScrollSpy(pathname);
+  const { scrollYProgress } = useScroll();
+  const scaleX = useSpring(scrollYProgress, {
+    stiffness: 260,
+    damping: 30,
+    restDelta: 0.001,
+  });
 
   // Ambil data sesi profil pengguna (avatar dan nama)
   useEffect(() => {
@@ -120,8 +139,13 @@ export default function DesktopNavbar() {
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
+  const isLoggedIn = Boolean(userProfile);
   const isAdmin = userProfile?.role === "ADMIN";
-  const currentNavItems = isAdmin ? adminNavItems : clientNavItems;
+  const currentNavItems = !isLoggedIn
+    ? guestNavItems
+    : isAdmin
+    ? adminNavItems
+    : clientNavItems;
 
   const profileHref = userProfile
     ? isAdmin
@@ -144,12 +168,18 @@ export default function DesktopNavbar() {
               : "bg-neutral-900/85 border-white/10 hover:border-amber-500/20 shadow-[0_15px_35px_rgba(0,0,0,0.7)]"
           }`}
         >
-          {/* 1. Dynamic Cursor Spotlight Glow */}
+          {/* 1. Dynamic Cursor Spotlight Glow & Scroll Progress */}
           <div className="pointer-events-none absolute inset-0 rounded-full overflow-hidden">
             <motion.div
               className="absolute -inset-px rounded-full opacity-0 group-hover/nav:opacity-100 transition-opacity duration-300"
               style={{ background: spotlightBg }}
             />
+            {isScrolled && (
+              <motion.div
+                className="absolute bottom-0 left-4 right-4 h-[2px] origin-left rounded-full bg-gradient-to-r from-amber-500/80 via-amber-300 to-amber-500/80"
+                style={{ scaleX }}
+              />
+            )}
           </div>
 
           {/* 2. Logo / Foto Profil Pengguna with Interactive Hover */}
@@ -199,7 +229,13 @@ export default function DesktopNavbar() {
             onMouseLeave={() => setHoveredIndex(null)}
           >
             {currentNavItems.map((item, idx) => {
-              const isActive = pathname === item.href || (item.href !== "/admin/dashboard" && item.href !== "/dashboard" && pathname.startsWith(item.href));
+              const isLandingLink = item.href === "/" || item.href.startsWith("/#");
+              const isActive = isLandingLink
+                ? isLandingItemActive(item.href)
+                : pathname === item.href ||
+                  (item.href !== "/admin/dashboard" &&
+                    item.href !== "/dashboard" &&
+                    pathname.startsWith(item.href));
               const isHovered = hoveredIndex === idx;
               const Icon = item.icon;
 
@@ -207,6 +243,7 @@ export default function DesktopNavbar() {
                 <Link
                   key={item.href}
                   href={item.href}
+                  onClick={(e) => handleNavClick(e, item.href)}
                   onMouseEnter={() => setHoveredIndex(idx)}
                   className={`group/item relative px-3.5 py-2 text-xs uppercase tracking-wider font-semibold rounded-full transition-colors duration-200 ${
                     isActive
@@ -276,7 +313,7 @@ export default function DesktopNavbar() {
                   {isActive && (
                     <motion.span
                       layoutId="navbar-active-dot"
-                      className="absolute bottom-1 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full bg-amber-400 shadow-[0_0_8px_#f59e0b]"
+                      className="absolute bottom-[3px] left-1/2 -translate-x-1/2 w-1 h-1 rounded-full bg-amber-400 shadow-[0_0_8px_#f59e0b]"
                       transition={{
                         type: "spring",
                         stiffness: 350,
@@ -289,14 +326,36 @@ export default function DesktopNavbar() {
             })}
           </div>
 
-          {/* 4. Quick Action Button (Khusus Admin: "Web Publik" | Khusus Klien: "Book Slot") */}
+          {/* 4. Quick Action Button (Guest: "Masuk" | Admin: "Web Publik" | Klien: "Book Slot") */}
           <div className="relative z-10 pl-1">
             <motion.div
               whileHover={{ scale: 1.05, y: -1 }}
               whileTap={{ scale: 0.95 }}
               transition={{ type: "spring", stiffness: 450, damping: 20 }}
             >
-              {isAdmin ? (
+              {!isLoggedIn ? (
+                <Link
+                  href="/login"
+                  className="group/cta relative inline-flex items-center gap-2 px-4 py-2 text-xs font-bold uppercase tracking-wider text-neutral-950 bg-gradient-to-r from-amber-400 via-amber-300 to-amber-500 rounded-full shadow-[0_0_20px_rgba(245,158,11,0.35)] hover:shadow-[0_0_25px_rgba(245,158,11,0.6)] overflow-hidden transition-all duration-300"
+                >
+                  <motion.div
+                    className="absolute inset-0 w-1/2 h-full bg-gradient-to-r from-transparent via-white/40 to-transparent skew-x-12 pointer-events-none"
+                    initial={{ x: "-180%" }}
+                    animate={{ x: "280%" }}
+                    transition={{
+                      type: "tween",
+                      repeat: Infinity,
+                      duration: 2.8,
+                      ease: "easeInOut",
+                      repeatDelay: 1.2,
+                    }}
+                  />
+                  <span className="relative z-10 flex items-center gap-1.5">
+                    <LogIn className="w-3.5 h-3.5 transition-transform duration-300 group-hover/cta:translate-x-0.5" />
+                    <span>Masuk</span>
+                  </span>
+                </Link>
+              ) : isAdmin ? (
                 <Link
                   href="/katalog"
                   title="Lihat Tampilan Website Publik Klien"

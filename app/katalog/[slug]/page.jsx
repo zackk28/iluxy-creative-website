@@ -1,7 +1,8 @@
 import React, { Suspense } from "react";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
+import { createClient } from "@/lib/supabase/server";
 import { getPackageBySlug } from "@/lib/actions/packages";
 import { formatRupiah } from "@/lib/utils";
 import { AnimatedButton } from "@/components/ui/AnimatedButton";
@@ -39,6 +40,16 @@ export async function generateMetadata({ params }) {
 async function PackageDetailContent({ params }) {
   await connection();
   const { slug } = await params;
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    redirect(`/login?redirect=/katalog/${slug}`);
+  }
+
   const pkg = await getPackageBySlug(slug);
 
   if (!pkg) {

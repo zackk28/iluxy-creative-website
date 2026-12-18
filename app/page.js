@@ -91,7 +91,7 @@ export default function HomePage() {
       <div className="pointer-events-none absolute -top-40 left-1/2 -translate-x-1/2 w-[700px] h-[450px] bg-gradient-to-b from-amber-500/15 via-amber-500/5 to-transparent blur-[120px] rounded-full" />
 
       {/* 1. HERO SECTION */}
-      <section className="relative max-w-6xl mx-auto px-4 sm:px-6 pt-8 pb-16 md:pt-16 md:pb-24 text-center">
+      <section id="beranda" className="relative max-w-6xl mx-auto px-4 sm:px-6 pt-8 pb-16 md:pt-16 md:pb-24 text-center">
         {/* Status Pill Badge */}
         <motion.div
           initial={{ opacity: 0, y: -15 }}
@@ -151,9 +151,15 @@ export default function HomePage() {
       </section>
 
       {/* 2. PILLAR VALUE HIGHLIGHTS (4 KEUNGGULAN SISTEM) */}
-      <section className="max-w-6xl mx-auto px-4 sm:px-6 py-12 border-y border-white/5 bg-neutral-950/40">
+      <section id="keunggulan" className="scroll-mt-24 max-w-6xl mx-auto px-4 sm:px-6 py-12 border-y border-white/5 bg-neutral-950/40">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-          <div className="flex items-start gap-3.5 p-4 rounded-xl bg-neutral-900/40 border border-white/5">
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 0.2 }}
+            transition={{ duration: 0.45, delay: 0 }}
+            className="flex items-start gap-3.5 p-4 rounded-xl bg-neutral-900/40 border border-white/5 hover:border-amber-500/25 transition-colors"
+          >
             <div className="p-2.5 rounded-lg bg-amber-500/10 text-amber-400">
               <Calendar className="w-5 h-5" />
             </div>
@@ -161,9 +167,15 @@ export default function HomePage() {
               <h3 className="text-sm font-bold text-white">Anti Double-Booking</h3>
               <p className="text-xs text-neutral-400 mt-1">Penguncian konkurensi PostgreSQL menjamin slot waktu Anda aman.</p>
             </div>
-          </div>
+          </motion.div>
 
-          <div className="flex items-start gap-3.5 p-4 rounded-xl bg-neutral-900/40 border border-white/5">
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 0.2 }}
+            transition={{ duration: 0.45, delay: 0.08 }}
+            className="flex items-start gap-3.5 p-4 rounded-xl bg-neutral-900/40 border border-white/5 hover:border-amber-500/25 transition-colors"
+          >
             <div className="p-2.5 rounded-lg bg-amber-500/10 text-amber-400">
               <Lock className="w-5 h-5" />
             </div>
@@ -171,9 +183,15 @@ export default function HomePage() {
               <h3 className="text-sm font-bold text-white">Private Gallery PIN</h3>
               <p className="text-xs text-neutral-400 mt-1">Akses galeri eksklusif hanya untuk Anda dengan PIN 6 digit unik.</p>
             </div>
-          </div>
+          </motion.div>
 
-          <div className="flex items-start gap-3.5 p-4 rounded-xl bg-neutral-900/40 border border-white/5">
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 0.2 }}
+            transition={{ duration: 0.45, delay: 0.16 }}
+            className="flex items-start gap-3.5 p-4 rounded-xl bg-neutral-900/40 border border-white/5 hover:border-amber-500/25 transition-colors"
+          >
             <div className="p-2.5 rounded-lg bg-amber-500/10 text-amber-400">
               <Layers className="w-5 h-5" />
             </div>
@@ -181,9 +199,15 @@ export default function HomePage() {
               <h3 className="text-sm font-bold text-white">Kurasi Album Instan</h3>
               <p className="text-xs text-neutral-400 mt-1">Pilih foto favorit cetak album dan sisipkan catatan retouch per foto.</p>
             </div>
-          </div>
+          </motion.div>
 
-          <div className="flex items-start gap-3.5 p-4 rounded-xl bg-neutral-900/40 border border-white/5">
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 0.2 }}
+            transition={{ duration: 0.45, delay: 0.24 }}
+            className="flex items-start gap-3.5 p-4 rounded-xl bg-neutral-900/40 border border-white/5 hover:border-amber-500/25 transition-colors"
+          >
             <div className="p-2.5 rounded-lg bg-amber-500/10 text-amber-400">
               <Download className="w-5 h-5" />
             </div>
@@ -191,13 +215,19 @@ export default function HomePage() {
               <h3 className="text-sm font-bold text-white">Master ZIP Full Res</h3>
               <p className="text-xs text-neutral-400 mt-1">Unduh seluruh arsip foto original tanpa kompresi setelah pelunasan.</p>
             </div>
-          </div>
+          </motion.div>
         </div>
       </section>
 
       {/* 3. SHOWCASE KATALOG PAKET UNGGULAN (3D TILT CARDS) */}
-      <section className="max-w-6xl mx-auto px-4 sm:px-6 py-16 md:py-24">
-        <div className="flex flex-col md:flex-row md:items-end justify-between mb-10 gap-4">
+      <section id="paket" className="scroll-mt-24 max-w-6xl mx-auto px-4 sm:px-6 py-16 md:py-24">
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.2 }}
+          transition={{ duration: 0.5 }}
+          className="flex flex-col md:flex-row md:items-end justify-between mb-10 gap-4"
+        >
           <div>
             <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-400 uppercase tracking-widest mb-2">
               <Sparkles className="w-3.5 h-3.5" />
@@ -224,7 +254,7 @@ export default function HomePage() {
               <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>
-        </div>
+        </motion.div>
 
         {/* Grid Showcase */}
         {showSkeletonDemo ? (
@@ -235,8 +265,16 @@ export default function HomePage() {
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {featuredPackages.map((pkg) => (
-              <InteractiveCard key={pkg.id} className="flex flex-col justify-between">
+            {featuredPackages.map((pkg, pkgIdx) => (
+              <motion.div
+                key={pkg.id}
+                initial={{ opacity: 0, y: 24 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.15 }}
+                transition={{ duration: 0.5, delay: pkgIdx * 0.1 }}
+                className="flex"
+              >
+              <InteractiveCard className="flex flex-col justify-between w-full">
                 <div>
                   {/* Image Cover */}
                   <div className="relative h-48 w-full rounded-xl overflow-hidden mb-4 bg-neutral-800">
@@ -297,13 +335,20 @@ export default function HomePage() {
                   </Link>
                 </div>
               </InteractiveCard>
+              </motion.div>
             ))}
           </div>
         )}
       </section>
 
       {/* 4. INTERACTIVE MICRO-INTERACTIONS TEST SECTION */}
-      <section className="max-w-4xl mx-auto px-4 sm:px-6 py-12 mb-16 rounded-3xl bg-neutral-900/50 border border-white/10 text-center">
+      <motion.section
+        initial={{ opacity: 0, y: 24 }}
+        whileInView={{ opacity: 1, y: 0 }}
+        viewport={{ once: true, amount: 0.2 }}
+        transition={{ duration: 0.5 }}
+        className="max-w-4xl mx-auto px-4 sm:px-6 py-12 mb-16 rounded-3xl bg-neutral-900/50 border border-white/10 text-center"
+      >
         <h3 className="text-xl font-bold text-white mb-2">Simulasi Keamanan & Anti Double-Submit</h3>
         <p className="text-xs text-neutral-400 max-w-lg mx-auto mb-6">
           Uji coba komponen tombol micro-interaction dengan proteksi klik ganda saat proses komunikasi transaksi.
@@ -316,7 +361,7 @@ export default function HomePage() {
         >
           <span>Klik Uji Coba Tombol Async (Simulasi DP)</span>
         </AnimatedButton>
-      </section>
+      </motion.section>
 
       {/* 5. FOOTER */}
       <footer className="border-t border-white/5 py-8 text-center text-xs text-neutral-500">

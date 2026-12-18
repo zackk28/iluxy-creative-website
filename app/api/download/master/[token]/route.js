@@ -83,6 +83,15 @@ export async function GET(request, { params }) {
   }
 
   const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return new NextResponse("Unauthorized: Silakan login terlebih dahulu.", {
+      status: 401,
+    });
+  }
 
   // 1. Verifikasi Token di Database + Status Lunas Invoice
   const { data: record, error } = await supabase

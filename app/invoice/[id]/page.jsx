@@ -1,6 +1,7 @@
 import React, { Suspense } from "react";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
+import { createClient } from "@/lib/supabase/server";
 import { getInvoiceById } from "@/lib/actions/booking";
 import InvoiceDetailClient from "@/components/invoice/InvoiceDetailClient";
 
@@ -27,6 +28,16 @@ function InvoiceSkeleton() {
 async function InvoiceContent({ params }) {
   await connection();
   const { id } = await params;
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    redirect(`/login?redirect=/invoice/${id}`);
+  }
+
   const invoice = await getInvoiceById(id);
 
   if (!invoice) {
