@@ -6,11 +6,9 @@ import { usePathname } from "next/navigation";
 import { motion, useMotionValue, useMotionTemplate, useScroll, useSpring } from "framer-motion";
 import { 
   Camera, 
-  CalendarDays, 
   Images, 
   User, 
   Sparkles, 
-  ShieldCheck,
   LayoutDashboard,
   CreditCard,
   UploadCloud,
@@ -23,7 +21,9 @@ import {
   Award
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { fetchClientNavAuth } from "@/lib/supabase/clientAuth";
 import { useLandingScrollSpy } from "@/lib/hooks/useLandingScrollSpy";
+import LogoutButton from "@/components/shared/LogoutButton";
 
 const guestNavItems = [
   { label: "Beranda", href: "/", icon: Home },
@@ -33,18 +33,18 @@ const guestNavItems = [
 ];
 
 const clientNavItems = [
-  { label: "Katalog", href: "/katalog", icon: Camera },
-  { label: "Jadwal", href: "/booking", icon: CalendarDays },
-  { label: "Galeri Privat", href: "/galeri-privat", icon: Images },
-  { label: "Akun Saya", href: "/dashboard", icon: User },
+  { label: "Beranda", href: "/", icon: Home, exact: true },
+  { label: "Katalog", href: "/katalog", icon: Camera, matchPrefixes: ["/katalog"] },
+  { label: "Galeri Privat", href: "/galeri-privat", icon: Images, matchPrefixes: ["/galeri-privat", "/galeri/"] },
+  { label: "Akun Saya", href: "/dashboard", icon: User, matchPrefixes: ["/dashboard", "/invoice/"] },
 ];
 
 const adminNavItems = [
-  { label: "Dashboard", href: "/admin/dashboard", icon: LayoutDashboard },
-  { label: "Verifikasi & Kru", href: "/admin/verifikasi", icon: CreditCard },
-  { label: "Galeri & Watermark", href: "/admin/galeri", icon: UploadCloud },
-  { label: "Paket & Harga", href: "/admin/paket", icon: Layers },
-  { label: "Pelanggan", href: "/admin/pelanggan", icon: Users },
+  { label: "Dashboard", href: "/admin/dashboard", icon: LayoutDashboard, exact: true },
+  { label: "Verifikasi & Kru", href: "/admin/verifikasi", icon: CreditCard, matchPrefixes: ["/admin/verifikasi"] },
+  { label: "Galeri & Watermark", href: "/admin/galeri", icon: UploadCloud, matchPrefixes: ["/admin/galeri"] },
+  { label: "Paket & Harga", href: "/admin/paket", icon: Layers, matchPrefixes: ["/admin/paket"] },
+  { label: "Pelanggan", href: "/admin/pelanggan", icon: Users, matchPrefixes: ["/admin/pelanggan"] },
 ];
 
 export default function DesktopNavbar() {
@@ -60,64 +60,40 @@ export default function DesktopNavbar() {
     restDelta: 0.001,
   });
 
-  // Ambil data sesi profil pengguna (avatar dan nama)
+  // Re-sync auth state on mount, auth changes, AND route transitions (fixes stale state after server logout/login)
   useEffect(() => {
+    let active = true;
     const supabase = createClient();
 
-    async function loadUserProfile() {
-      try {
-        const {
-          data: { user },
-        } = await supabase.auth.getUser();
-
-        if (!user) {
-          setUserProfile(null);
-          return;
-        }
-
-        // Ambil avatar_url dari tabel customers dan role otoritatif dari tabel users
-        const [{ data: customer }, { data: dbUser }] = await Promise.all([
-          supabase
-            .from("customers")
-            .select("avatar_url")
-            .eq("user_id", user.id)
-            .maybeSingle(),
-          supabase
-            .from("users")
-            .select("role")
-            .eq("id", user.id)
-            .maybeSingle(),
-        ]);
-
-        const avatarUrl = customer?.avatar_url || user.user_metadata?.avatar_url || null;
-        const fullName = user.user_metadata?.full_name || "Pelanggan";
-        const initial = fullName.charAt(0).toUpperCase();
-        const role = dbUser?.role || "CLIENT";
-
-        setUserProfile({
-          id: user.id,
-          fullName,
-          avatarUrl,
-          initial,
-          role,
-        });
-      } catch (err) {
-        console.warn("Gagal memuat avatar navbar:", err);
-      }
-    }
-
-    loadUserProfile();
+    fetchClientNavAuth()
+      .then((profile) => {
+        if (active) setUserProfile(profile);
+      })
+      .catch(() => {
+        if (active) setUserProfile(null);
+      });
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange(() => {
-      loadUserProfile();
+    } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_OUT") {
+        if (active) setUserProfile(null);
+      } else {
+        fetchClientNavAuth()
+          .then((profile) => {
+            if (active) setUserProfile(profile);
+          })
+          .catch(() => {
+            if (active) setUserProfile(null);
+          });
+      }
     });
 
     return () => {
+      active = false;
       subscription?.unsubscribe();
     };
-  }, []);
+  }, [pathname]);
 
   // Dynamic mouse coordinates for ambient spotlight effect
   const mouseX = useMotionValue(0);
@@ -152,6 +128,19 @@ export default function DesktopNavbar() {
       ? "/admin/dashboard"
       : "/dashboard"
     : "/";
+
+  function isItemActive(item) {
+    if (!isLoggedIn && (item.href === "/" || item.href.startsWith("/#"))) {
+      return isLandingItemActive(item.href);
+    }
+    if (item.exact) {
+      return pathname === item.href;
+    }
+    if (item.matchPrefixes) {
+      return item.matchPrefixes.some((prefix) => pathname.startsWith(prefix));
+    }
+    return pathname === item.href;
+  }
 
   return (
     <header className="hidden md:block fixed top-6 inset-x-0 z-50 pointer-events-none">
@@ -203,20 +192,23 @@ export default function DesktopNavbar() {
               ) : (
                 <span className="relative z-10">{userProfile?.initial || "IX"}</span>
               )}
-              {/* Subtle pulsing aura on logo */}
               <span className="absolute inset-0 rounded-full bg-amber-400/30 blur-sm scale-110 opacity-0 group-hover/logo:opacity-100 transition-opacity duration-300 pointer-events-none" />
             </motion.div>
 
-            {/* Label ILUXY */}
             <span className="font-bold tracking-wider text-sm bg-gradient-to-r from-white via-neutral-200 to-neutral-400 bg-clip-text text-transparent group-hover/logo:from-amber-200 group-hover/logo:via-white group-hover/logo:to-amber-300 transition-all duration-300">
               ILUXY
             </span>
 
-            {/* Badge Admin */}
-            {isAdmin && (
-              <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-gradient-to-r from-amber-400 to-amber-500 text-neutral-950 shadow-md">
-                ADMIN
-              </span>
+            {isLoggedIn && (
+              isAdmin ? (
+                <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-gradient-to-r from-amber-400 to-amber-500 text-neutral-950 shadow-md">
+                  ADMIN
+                </span>
+              ) : (
+                <span className="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/35 text-amber-300">
+                  PELANGGAN
+                </span>
+              )
             )}
           </Link>
 
@@ -229,13 +221,7 @@ export default function DesktopNavbar() {
             onMouseLeave={() => setHoveredIndex(null)}
           >
             {currentNavItems.map((item, idx) => {
-              const isLandingLink = item.href === "/" || item.href.startsWith("/#");
-              const isActive = isLandingLink
-                ? isLandingItemActive(item.href)
-                : pathname === item.href ||
-                  (item.href !== "/admin/dashboard" &&
-                    item.href !== "/dashboard" &&
-                    pathname.startsWith(item.href));
+              const isActive = isItemActive(item);
               const isHovered = hoveredIndex === idx;
               const Icon = item.icon;
 
@@ -243,7 +229,9 @@ export default function DesktopNavbar() {
                 <Link
                   key={item.href}
                   href={item.href}
-                  onClick={(e) => handleNavClick(e, item.href)}
+                  onClick={(e) => {
+                    if (!isLoggedIn) handleNavClick(e, item.href);
+                  }}
                   onMouseEnter={() => setHoveredIndex(idx)}
                   className={`group/item relative px-3.5 py-2 text-xs uppercase tracking-wider font-semibold rounded-full transition-colors duration-200 ${
                     isActive
@@ -326,8 +314,8 @@ export default function DesktopNavbar() {
             })}
           </div>
 
-          {/* 4. Quick Action Button (Guest: "Masuk" | Admin: "Web Publik" | Klien: "Book Slot") */}
-          <div className="relative z-10 pl-1">
+          {/* 4. Quick Action Button & Logout (Guest: "Masuk" | Admin: "Web Publik" + Logout | Klien: "Book Slot" + Logout) */}
+          <div className="relative z-10 pl-1 flex items-center gap-1.5">
             <motion.div
               whileHover={{ scale: 1.05, y: -1 }}
               whileTap={{ scale: 0.95 }}
@@ -358,7 +346,7 @@ export default function DesktopNavbar() {
               ) : isAdmin ? (
                 <Link
                   href="/katalog"
-                  title="Lihat Tampilan Website Publik Klien"
+                  title="Lihat Tampilan Katalog Publik Klien"
                   className="group/cta relative inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold uppercase tracking-wider text-amber-300 hover:text-white bg-neutral-800/80 hover:bg-neutral-800 border border-amber-500/30 hover:border-amber-400/60 rounded-full transition-all duration-300 shadow-md shadow-amber-500/5"
                 >
                   <ExternalLink className="w-3.5 h-3.5 text-amber-400 group-hover/cta:scale-110 transition-transform" />
@@ -369,7 +357,6 @@ export default function DesktopNavbar() {
                   href="/booking"
                   className="group/cta relative inline-flex items-center gap-2 px-4 py-2 text-xs font-bold uppercase tracking-wider text-neutral-950 bg-gradient-to-r from-amber-400 via-amber-300 to-amber-500 rounded-full shadow-[0_0_20px_rgba(245,158,11,0.35)] hover:shadow-[0_0_25px_rgba(245,158,11,0.6)] overflow-hidden transition-all duration-300"
                 >
-                  {/* Continuous Shimmer Light Beam */}
                   <motion.div
                     className="absolute inset-0 w-1/2 h-full bg-gradient-to-r from-transparent via-white/40 to-transparent skew-x-12 pointer-events-none"
                     initial={{ x: "-180%" }}
@@ -382,8 +369,6 @@ export default function DesktopNavbar() {
                       repeatDelay: 1.2,
                     }}
                   />
-
-                  {/* Sparkling Icon & Label */}
                   <span className="relative z-10 flex items-center gap-1.5">
                     <Sparkles className="w-3.5 h-3.5 transition-transform duration-300 group-hover/cta:rotate-45 group-hover/cta:scale-125" />
                     <span>Book Slot</span>
@@ -391,10 +376,16 @@ export default function DesktopNavbar() {
                 </Link>
               )}
             </motion.div>
+
+            {isLoggedIn && (
+              <LogoutButton
+                variant="icon"
+                onLoggedOut={() => setUserProfile(null)}
+              />
+            )}
           </div>
         </motion.nav>
       </div>
     </header>
   );
 }
-

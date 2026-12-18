@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getAuthenticatedUserWithRole } from "@/lib/supabase/roles";
-import { logoutUser } from "@/lib/actions/auth";
+import LogoutButton from "@/components/shared/LogoutButton";
 import { getAdminAnalyticsSummary } from "@/lib/actions/admin";
 import AdminAnalyticsChart from "@/components/admin/AdminAnalyticsChart";
 import { 
@@ -86,15 +86,7 @@ async function AdminDashboardContent() {
           </div>
 
           {/* Logout Action */}
-          <form action={logoutUser}>
-            <button
-              type="submit"
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-neutral-800/80 hover:bg-neutral-800 border border-white/10 hover:border-rose-500/30 text-xs font-semibold text-neutral-300 hover:text-rose-400 transition-colors cursor-pointer"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              <span>Keluar Sesi Admin</span>
-            </button>
-          </form>
+          <LogoutButton label="Keluar Sesi Admin" />
         </div>
       </div>
 
