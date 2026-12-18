@@ -5,16 +5,11 @@ import { createClient } from "@/lib/supabase/server";
 import { getInvoiceById } from "@/lib/actions/booking";
 import InvoiceDetailClient from "@/components/invoice/InvoiceDetailClient";
 
-export async function generateMetadata({ params }) {
-  const { id } = await params;
-  const invoice = await getInvoiceById(id);
-  return {
-    title: invoice
-      ? `Invoice ${invoice.invoice_number} | Iluxy Creative Padang`
-      : "Invoice Tagihan | Iluxy Creative",
-    description: "Lembar tagihan resmi pemesanan jasa fotografi Iluxy Creative Studio Padang.",
-  };
-}
+export const metadata = {
+  title: "Invoice Tagihan | Iluxy Creative Padang",
+  description:
+    "Lembar tagihan resmi pemesanan jasa fotografi Iluxy Creative Studio Padang.",
+};
 
 function InvoiceSkeleton() {
   return (

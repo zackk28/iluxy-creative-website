@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 
 export async function generateMetadata({ params }) {
+  await connection();
   const { slug } = await params;
   const pkg = await getPackageBySlug(slug);
 

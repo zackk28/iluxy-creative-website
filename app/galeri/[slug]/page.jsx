@@ -11,21 +11,11 @@ import {
 } from "@/lib/actions/gallery";
 import GalleryAccessClient from "@/components/gallery/GalleryAccessClient";
 
-export async function generateMetadata({ params }) {
-  const { slug } = await params;
-  const gallery = await getGalleryBySlug(slug);
-
-  if (!gallery) {
-    return {
-      title: "Galeri Tidak Ditemukan — Iluxy Creative",
-    };
-  }
-
-  return {
-    title: `${gallery.title} | Private Gallery Iluxy Creative Padang`,
-    description: `Akses galeri foto privat ber-PIN untuk sesi pemotretan ${gallery.title} di Iluxy Creative Studio Padang.`,
-  };
-}
+export const metadata = {
+  title: "Private Gallery | Iluxy Creative Padang",
+  description:
+    "Akses galeri foto privat ber-PIN untuk sesi pemotretan di Iluxy Creative Studio Padang.",
+};
 
 function GallerySkeleton() {
   return (
