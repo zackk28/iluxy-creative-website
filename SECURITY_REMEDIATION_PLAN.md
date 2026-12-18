@@ -273,12 +273,12 @@ const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
 
 ## 3. CHECKLIST EKSEKUSI PERBAIKAN
 
-- [ ] **Langkah 1**: Salin dan jalankan skrip SQL di **Bagian A** pada Supabase SQL Editor.
-- [ ] **Langkah 2**: Perbarui fungsi `getGalleryBySlug` dan `getGalleryMediaAssets` di `lib/actions/gallery.js`.
-- [ ] **Langkah 3**: Tambahkan validasi `validateImageMagicBytes` di `lib/actions/payments.js` dan `lib/actions/auth.js`.
-- [ ] **Langkah 4**: Perbarui `next.config.mjs` dengan Security Headers.
-- [ ] **Langkah 5**: Perbarui sanitasi redirect dan timezone WIB pada Server Actions.
-- [ ] **Langkah 6**: Jalankan `npm run lint` dan `npm run build` untuk memverifikasi zero-error.
+- [ ] **Langkah 1**: Salin dan jalankan skrip SQL di **Bagian A** (atau file [supabase_security_patch.sql](file:///d:/Kuliah/Semester%205/Progres%20Proyek/web/supabase_security_patch.sql)) pada Supabase SQL Editor. *(Belum dapat dieksekusi otomatis dari lokal karena membutuhkan hak akses pemilik proyek di Supabase Dashboard).*
+- [x] **Langkah 2**: Perbarui fungsi `getGalleryBySlug` dan `getGalleryMediaAssets` di `lib/actions/gallery.js`, serta cegah pre-load SSR aset sebelum PIN/sesi valid di `app/galeri/[slug]/page.jsx` (ditambah `timingSafeEqual`, server-side lockout 5x percobaan, dan signed HttpOnly cookie).
+- [x] **Langkah 3**: Tambahkan validasi `validateImageMagicBytes` dan sanitasi ekstensi file di `lib/actions/payments.js` dan `lib/actions/auth.js`, serta validasi kepemilikan invoice dan `PAID` status + `max_downloads` di `app/api/download/master/[token]/route.js`.
+- [x] **Langkah 4**: Perbarui `next.config.mjs` dengan HTTP Security Headers (`X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `X-XSS-Protection`, `Permissions-Policy`), serta sembunyikan tombol demo di production pada `app/login/page.jsx`.
+- [x] **Langkah 5**: Perbarui sanitasi redirect (`sanitizeRedirectUrl`), zona waktu WIB (`Asia/Jakarta`) di `lib/actions/booking.js`, penanganan kode error `23P01` double-booking, serta verifikasi role otoritatif ke tabel `public.users` (`lib/supabase/roles.js` di middleware, server actions, dan pages).
+- [x] **Langkah 6**: Jalankan `npm run lint` dan `npm run build` untuk memverifikasi zero-error.
 - [ ] **Langkah 7**: Lakukan commit dengan pesan konvensi:
   ```bash
   git add .

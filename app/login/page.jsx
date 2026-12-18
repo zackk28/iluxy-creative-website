@@ -59,7 +59,10 @@ function LoginForm() {
     }
   };
 
+  const isDevelopment = process.env.NODE_ENV !== "production";
+
   const handleQuickDemo = (role) => {
+    if (!isDevelopment) return;
     if (role === "admin") {
       setEmailInput("admin@iluxycreative.com");
       setPasswordInput("Admin123!");
@@ -180,30 +183,32 @@ function LoginForm() {
             </div>
           </form>
 
-          {/* Quick Preset Demo Selector */}
-          <div className="mt-6 pt-5 border-t border-white/5">
-            <span className="block text-[10px] uppercase tracking-wider text-neutral-400 font-semibold mb-2.5 text-center">
-              Akses Cepat Pengujian Sidang (Demo Helper)
-            </span>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => handleQuickDemo("client")}
-                className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-neutral-800/60 hover:bg-neutral-800 border border-white/5 text-[11px] text-neutral-300 hover:text-white transition-colors cursor-pointer"
-              >
-                <UserCheck className="w-3.5 h-3.5 text-amber-400" />
-                <span>Preset Klien</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleQuickDemo("admin")}
-                className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-neutral-800/60 hover:bg-neutral-800 border border-white/5 text-[11px] text-neutral-300 hover:text-white transition-colors cursor-pointer"
-              >
-                <Shield className="w-3.5 h-3.5 text-amber-400" />
-                <span>Preset Admin</span>
-              </button>
+          {/* Quick Preset Demo Selector (Khusus Mode Pengembangan Lokal) */}
+          {isDevelopment && (
+            <div className="mt-6 pt-5 border-t border-white/5">
+              <span className="block text-[10px] uppercase tracking-wider text-neutral-400 font-semibold mb-2.5 text-center">
+                Akses Cepat Pengujian Sidang (Demo Helper)
+              </span>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleQuickDemo("client")}
+                  className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-neutral-800/60 hover:bg-neutral-800 border border-white/5 text-[11px] text-neutral-300 hover:text-white transition-colors cursor-pointer"
+                >
+                  <UserCheck className="w-3.5 h-3.5 text-amber-400" />
+                  <span>Preset Klien</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleQuickDemo("admin")}
+                  className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-neutral-800/60 hover:bg-neutral-800 border border-white/5 text-[11px] text-neutral-300 hover:text-white transition-colors cursor-pointer"
+                >
+                  <Shield className="w-3.5 h-3.5 text-amber-400" />
+                  <span>Preset Admin</span>
+                </button>
+              </div>
             </div>
-          </div>
+          )}
 
           {/* Footer Navigation */}
           <div className="mt-6 pt-4 border-t border-white/5 text-center">

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { getAuthenticatedUserWithRole } from "@/lib/supabase/roles";
 import { logoutUser } from "@/lib/actions/auth";
 import { getAdminAnalyticsSummary } from "@/lib/actions/admin";
 import AdminAnalyticsChart from "@/components/admin/AdminAnalyticsChart";
@@ -30,15 +31,12 @@ export const metadata = {
 async function AdminDashboardContent() {
   await connection();
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { user, role } = await getAuthenticatedUserWithRole(supabase);
 
   if (!user) {
     redirect("/login?redirect=/admin/dashboard");
   }
 
-  const role = user.user_metadata?.role || "CLIENT";
   if (role !== "ADMIN") {
     // Klien biasa diarahkan ke dashboard klien
     redirect("/dashboard");

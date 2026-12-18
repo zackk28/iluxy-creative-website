@@ -84,7 +84,7 @@ export async function GET(request, { params }) {
 
   const supabase = await createClient();
 
-  // 1. Verifikasi Token di Database
+  // 1. Verifikasi Token di Database + Status Lunas Invoice
   const { data: record, error } = await supabase
     .from("master_downloads")
     .select(`
@@ -102,6 +102,9 @@ export async function GET(request, { params }) {
             users (
               full_name
             )
+          ),
+          invoices (
+            status
           )
         )
       )
@@ -111,8 +114,8 @@ export async function GET(request, { params }) {
 
   // Validasi Expired atau Token Tidak Ditemukan
   if (error || !record) {
-    // Sediakan toleransi token demo jika database lokal belum ter-sync
-    if (token.startsWith("ZIP-DEMO")) {
+    // Toleransi token demo hanya di non-production
+    if (process.env.NODE_ENV !== "production" && token.startsWith("ZIP-DEMO")) {
       const demoZip = createZipArchive(
         "ILUXY-MASTER-PHOTOS-DEMO.txt",
         `========================================================\nILUXY CREATIVE PADANG — MASTER HIGH-RES PACKAGE DEMO\n========================================================\nStatus: Terverifikasi Lunas 100%\nToken: ${token}\nTanggal: ${new Date().toLocaleDateString("id-ID")}\n\nTerima kasih telah mempercayakan momen terbaik Anda bersama Iluxy Creative Padang.\nSeluruh file foto resolusi cetak asli 300 DPI siap digunakan.\n========================================================`
@@ -129,6 +132,26 @@ export async function GET(request, { params }) {
     return new NextResponse("Link unduhan tidak valid atau telah kedaluwarsa.", {
       status: 404,
     });
+  }
+
+  // Pastikan tagihan benar-benar berstatus PAID
+  const invoice = Array.isArray(record.galleries?.bookings?.invoices)
+    ? record.galleries.bookings.invoices[0]
+    : record.galleries?.bookings?.invoices;
+
+  if (!invoice || invoice.status !== "PAID") {
+    return new NextResponse(
+      "Unduhan ditolak: Tagihan pemesanan belum berstatus lunas 100%.",
+      { status: 402 }
+    );
+  }
+
+  // Cek batas jumlah unduhan
+  if (record.max_downloads && (record.download_count || 0) >= record.max_downloads) {
+    return new NextResponse(
+      "Batas maksimal unduhan untuk token ini telah tercapai. Silakan buat token baru.",
+      { status: 429 }
+    );
   }
 
   // Cek batas kedaluwarsa (48 Jam)

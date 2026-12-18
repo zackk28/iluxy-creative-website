@@ -2,6 +2,8 @@ import React, { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { getAuthenticatedUserWithRole } from "@/lib/supabase/roles";
+import { hasGalleryAccessCookie } from "@/lib/security/gallerySession";
 import {
   getGalleryBySlug,
   getGalleryMediaAssets,
@@ -48,25 +50,30 @@ async function GalleryContent({ params }) {
     notFound();
   }
 
-  const [mediaAssets, selections] = await Promise.all([
-    getGalleryMediaAssets(gallery.id),
-    getProofingSelections(gallery.id),
+  // Cek otorisasi: hanya pre-load foto & seleksi jika user adalah Admin, pemilik booking, atau memegang signed PIN cookie
+  const supabase = await createClient();
+  const [{ user, role }, hasPinCookie] = await Promise.all([
+    getAuthenticatedUserWithRole(supabase),
+    hasGalleryAccessCookie(gallery.id),
   ]);
 
-  // Cek apakah user adalah admin (admin tidak perlu masukkan PIN)
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const isAdmin = role === "ADMIN";
+  const isOwner = Boolean(user && gallery.bookings?.customers?.user_id === user.id);
+  const isPreUnlocked = isAdmin || isOwner || hasPinCookie;
 
-  const isAdmin = user?.user_metadata?.role === "ADMIN";
+  const [mediaAssets, selections] = isPreUnlocked
+    ? await Promise.all([
+        getGalleryMediaAssets(gallery.id),
+        getProofingSelections(gallery.id),
+      ])
+    : [[], []];
 
   return (
     <GalleryAccessClient
       gallery={gallery}
       mediaAssets={mediaAssets}
       initialSelections={selections}
-      isPreUnlocked={isAdmin}
+      isPreUnlocked={isPreUnlocked}
     />
   );
 }

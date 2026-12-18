@@ -65,13 +65,13 @@ export default function PinGateModal({ slug, galleryTitle = "Private Gallery", o
       if (!res.success) {
         setErrorMessage(res.error || "PIN yang dimasukkan salah.");
         setShake(true);
-        setAttemptCount((prev) => prev + 1);
+        setAttemptCount(res.attemptCount || attemptCount + 1);
         setTimeout(() => setShake(false), 500);
         // Clear digits
         setPinDigits(["", "", "", "", "", ""]);
         inputRefs.current[0]?.focus();
       } else {
-        onUnlock(pinCode);
+        onUnlock(res);
       }
     } catch (err) {
       console.error(err);

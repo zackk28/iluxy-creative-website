@@ -26,14 +26,25 @@ export default function MobileBottomBar() {
 
   useEffect(() => {
     const supabase = createClient();
-    supabase.auth.getUser().then(({ data: { user } }) => {
-      if (user?.user_metadata?.role) {
-        setRole(user.user_metadata.role);
-      }
-    });
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_, session) => {
-      setRole(session?.user?.user_metadata?.role || "CLIENT");
+    async function syncRole() {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) {
+        setRole("CLIENT");
+        return;
+      }
+      const { data: dbUser } = await supabase
+        .from("users")
+        .select("role")
+        .eq("id", user.id)
+        .maybeSingle();
+      setRole(dbUser?.role || "CLIENT");
+    }
+
+    syncRole();
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(() => {
+      syncRole();
     });
 
     return () => {

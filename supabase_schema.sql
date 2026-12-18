@@ -198,6 +198,16 @@ CREATE INDEX IF NOT EXISTS idx_media_gallery ON media_assets(gallery_id);
 CREATE INDEX IF NOT EXISTS idx_proofing_gallery ON proofing_selections(gallery_id);
 
 -- 9. STORED PROCEDURE: ANTI DOUBLE-BOOKING CONCURRENCY LOCK
+CREATE EXTENSION IF NOT EXISTS btree_gist;
+
+ALTER TABLE bookings DROP CONSTRAINT IF EXISTS no_overlapping_bookings;
+ALTER TABLE bookings
+ADD CONSTRAINT no_overlapping_bookings
+EXCLUDE USING gist (
+    session_date WITH =,
+    tsrange(('2000-01-01 ' || start_time)::timestamp, ('2000-01-01 ' || end_time)::timestamp) WITH &&
+) WHERE (status NOT IN ('CANCELLED'));
+
 CREATE OR REPLACE FUNCTION check_slot_availability(p_date DATE, p_start TIME, p_end TIME)
 RETURNS BOOLEAN AS $$
 BEGIN
@@ -208,7 +218,7 @@ BEGIN
           AND (start_time, end_time) OVERLAPS (p_start, p_end)
     );
 END;
-$$ LANGUAGE plpgsql;
+$$ LANGUAGE plpgsql SET search_path = public;
 
 -- 10. ROW LEVEL SECURITY (RLS) POLICIES
 ALTER TABLE users ENABLE ROW LEVEL SECURITY;
@@ -224,16 +234,32 @@ ALTER TABLE media_assets ENABLE ROW LEVEL SECURITY;
 ALTER TABLE proofing_selections ENABLE ROW LEVEL SECURITY;
 ALTER TABLE master_downloads ENABLE ROW LEVEL SECURITY;
 
--- Helper function: is_admin
+-- Helper function: is_admin (search_path locked)
 CREATE OR REPLACE FUNCTION is_admin()
 RETURNS BOOLEAN AS $$
 BEGIN
     RETURN EXISTS (
-        SELECT 1 FROM users
+        SELECT 1 FROM public.users
         WHERE id = auth.uid() AND role = 'ADMIN'
     );
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, auth;
+
+-- Trigger anti-privilege escalation pada tabel users
+CREATE OR REPLACE FUNCTION prevent_role_escalation()
+RETURNS TRIGGER AS $$
+BEGIN
+    IF NEW.role IS DISTINCT FROM OLD.role AND NOT public.is_admin() THEN
+        RAISE EXCEPTION 'Akses Ditolak: Pengguna tidak berwenang memodifikasi hak akses role.';
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, auth;
+
+DROP TRIGGER IF EXISTS trg_prevent_role_escalation ON users;
+CREATE TRIGGER trg_prevent_role_escalation
+BEFORE UPDATE ON users
+FOR EACH ROW EXECUTE FUNCTION prevent_role_escalation();
 
 -- Public read for categories & active packages
 CREATE POLICY "Public Read Categories" ON package_categories FOR SELECT USING (true);
@@ -243,7 +269,7 @@ CREATE POLICY "Admin Full Categories" ON package_categories FOR ALL USING (is_ad
 
 -- Users & Customers
 CREATE POLICY "User Self Access" ON users FOR SELECT USING (auth.uid() = id OR is_admin());
-CREATE POLICY "User Self Insert" ON users FOR INSERT WITH CHECK (auth.uid() = id);
+CREATE POLICY "User Self Insert" ON users FOR INSERT WITH CHECK (auth.uid() = id AND role = 'CLIENT');
 CREATE POLICY "User Self Update" ON users FOR UPDATE USING (auth.uid() = id OR is_admin());
 CREATE POLICY "Customer Self Access" ON customers FOR SELECT USING (auth.uid() = user_id OR is_admin());
 CREATE POLICY "Customer Self Insert" ON customers FOR INSERT WITH CHECK (auth.uid() = user_id);
@@ -259,6 +285,9 @@ CREATE POLICY "Admin Manage Bookings" ON bookings FOR ALL USING (is_admin());
 -- Invoices & Payments
 CREATE POLICY "Customer View Own Invoices" ON invoices FOR SELECT 
 USING (booking_id IN (SELECT b.id FROM bookings b JOIN customers c ON b.customer_id = c.id WHERE c.user_id = auth.uid()) OR is_admin());
+CREATE POLICY "Customer Insert Invoice" ON invoices FOR INSERT
+WITH CHECK (booking_id IN (SELECT b.id FROM bookings b JOIN customers c ON b.customer_id = c.id WHERE c.user_id = auth.uid()) OR is_admin());
+CREATE POLICY "Admin Manage Invoices" ON invoices FOR ALL USING (is_admin());
 CREATE POLICY "Customer View Own Payments" ON payments FOR SELECT 
 USING (invoice_id IN (SELECT i.id FROM invoices i JOIN bookings b ON i.booking_id = b.id JOIN customers c ON b.customer_id = c.id WHERE c.user_id = auth.uid()) OR is_admin());
 CREATE POLICY "Customer Insert Payment" ON payments FOR INSERT 
@@ -268,8 +297,25 @@ CREATE POLICY "Admin Manage Payments" ON payments FOR ALL USING (is_admin());
 -- Galleries & Proofing
 CREATE POLICY "Public Read Published Galleries" ON galleries FOR SELECT USING (status != 'DRAFT' OR is_admin());
 CREATE POLICY "Media Assets Read" ON media_assets FOR SELECT USING (true);
-CREATE POLICY "Customer Proofing Access" ON proofing_selections FOR ALL USING (true);
-CREATE POLICY "Master Downloads Access" ON master_downloads FOR SELECT USING (true);
+CREATE POLICY "Owner Proofing Access" ON proofing_selections FOR ALL
+USING (
+    gallery_id IN (
+        SELECT g.id FROM galleries g
+        JOIN bookings b ON g.booking_id = b.id
+        JOIN customers c ON b.customer_id = c.id
+        WHERE c.user_id = auth.uid()
+    ) OR is_admin()
+);
+CREATE POLICY "Owner Master Downloads Access" ON master_downloads FOR SELECT
+USING (
+    gallery_id IN (
+        SELECT g.id FROM galleries g
+        JOIN bookings b ON g.booking_id = b.id
+        JOIN customers c ON b.customer_id = c.id
+        JOIN invoices i ON i.booking_id = b.id
+        WHERE c.user_id = auth.uid() AND i.status = 'PAID'
+    ) OR is_admin()
+);
 
 -- Grant privileges to anon and authenticated roles
 GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;

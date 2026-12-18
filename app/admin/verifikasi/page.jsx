@@ -2,6 +2,7 @@ import React, { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { getAuthenticatedUserWithRole } from "@/lib/supabase/roles";
 import { getAdminPaymentsList } from "@/lib/actions/crew";
 import AdminVerificationClient from "@/components/admin/AdminVerificationClient";
 
@@ -22,11 +23,9 @@ function VerificationSkeleton() {
 async function VerificationContent() {
   await connection();
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { user, role } = await getAuthenticatedUserWithRole(supabase);
 
-  if (!user || user.user_metadata?.role !== "ADMIN") {
+  if (!user || role !== "ADMIN") {
     redirect("/dashboard");
   }
 

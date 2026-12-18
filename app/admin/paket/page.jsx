@@ -2,6 +2,7 @@ import React, { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { getAuthenticatedUserWithRole } from "@/lib/supabase/roles";
 import AdminPackagesClient from "@/components/admin/AdminPackagesClient";
 
 export const metadata = {
@@ -13,15 +14,12 @@ async function AdminPackagesContent() {
   await connection();
   const supabase = await createClient();
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { user, role } = await getAuthenticatedUserWithRole(supabase);
 
   if (!user) {
     redirect("/login?redirect=/admin/paket");
   }
 
-  const role = user.user_metadata?.role;
   if (role !== "ADMIN") {
     redirect("/dashboard");
   }

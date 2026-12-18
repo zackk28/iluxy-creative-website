@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { getAuthenticatedUserWithRole } from "@/lib/supabase/roles";
 import { logoutUser } from "@/lib/actions/auth";
 import { getUserBookings } from "@/lib/actions/booking";
 import ClientBookingsList from "@/components/dashboard/ClientBookingsList";
@@ -23,9 +24,7 @@ import {
 async function DashboardContent() {
   await connection();
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { user, role } = await getAuthenticatedUserWithRole(supabase);
 
   if (!user) {
     redirect("/login");
@@ -34,7 +33,6 @@ async function DashboardContent() {
   const fullName = user.user_metadata?.full_name || "Pelanggan Terhormat";
   const email = user.email;
   const phoneNumber = user.user_metadata?.phone_number || "-";
-  const role = user.user_metadata?.role || "CLIENT";
 
   // Jika akun adalah ADMIN, arahkan langsung ke Panel Manajemen Studio Admin
   if (role === "ADMIN") {

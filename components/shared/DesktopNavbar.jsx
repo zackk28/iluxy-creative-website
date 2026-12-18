@@ -56,17 +56,24 @@ export default function DesktopNavbar() {
           return;
         }
 
-        // Ambil avatar_url dari tabel customers
-        const { data: customer } = await supabase
-          .from("customers")
-          .select("avatar_url")
-          .eq("user_id", user.id)
-          .maybeSingle();
+        // Ambil avatar_url dari tabel customers dan role otoritatif dari tabel users
+        const [{ data: customer }, { data: dbUser }] = await Promise.all([
+          supabase
+            .from("customers")
+            .select("avatar_url")
+            .eq("user_id", user.id)
+            .maybeSingle(),
+          supabase
+            .from("users")
+            .select("role")
+            .eq("id", user.id)
+            .maybeSingle(),
+        ]);
 
         const avatarUrl = customer?.avatar_url || user.user_metadata?.avatar_url || null;
         const fullName = user.user_metadata?.full_name || "Pelanggan";
         const initial = fullName.charAt(0).toUpperCase();
-        const role = user.user_metadata?.role || "CLIENT";
+        const role = dbUser?.role || "CLIENT";
 
         setUserProfile({
           id: user.id,

@@ -2,6 +2,7 @@ import React, { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { getAuthenticatedUserWithRole } from "@/lib/supabase/roles";
 import { getAdminCustomersDirectory } from "@/lib/actions/admin";
 import AdminCustomersClient from "@/components/admin/AdminCustomersClient";
 
@@ -14,15 +15,12 @@ async function AdminCustomersContent() {
   await connection();
   const supabase = await createClient();
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { user, role } = await getAuthenticatedUserWithRole(supabase);
 
   if (!user) {
     redirect("/login?redirect=/admin/pelanggan");
   }
 
-  const role = user.user_metadata?.role;
   if (role !== "ADMIN") {
     redirect("/dashboard");
   }
