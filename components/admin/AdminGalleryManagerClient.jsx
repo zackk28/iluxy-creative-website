@@ -208,7 +208,7 @@ export default function AdminGalleryManagerClient({
             Manajemen Private Gallery & Mass Watermark
           </h1>
           <p className="text-xs sm:text-sm text-neutral-400 mt-1">
-            FR-09, FR-10 & FR-16: Konfigurasi PIN 6-digit, upload massal resolusi tinggi, dan burning watermark studio.
+            Konfigurasi PIN 6-digit, upload massal resolusi tinggi, dan burning watermark studio.
           </p>
         </div>
 
@@ -495,7 +495,7 @@ export default function AdminGalleryManagerClient({
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-semibold text-neutral-300 mb-1.5">
-                  PIN Akses 6-Digit (FR-09)
+                  PIN Akses 6-Digit
                 </label>
                 <input
                   type="text"
@@ -549,7 +549,7 @@ export default function AdminGalleryManagerClient({
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 mb-6 border-b border-white/10">
             <div>
               <span className="text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/20">
-                PBI-15 Mass Watermark Engine
+                Studio Watermark Engine
               </span>
               <h2 className="text-lg sm:text-xl font-bold text-white mt-1">
                 Upload Foto: {selectedGallery.title}

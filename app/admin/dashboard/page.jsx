@@ -73,7 +73,7 @@ async function AdminDashboardContent() {
                   Studio Administrator
                 </span>
                 <span className="text-[11px] text-amber-300 font-medium">
-                  Hak Akses Penuh (FR-01 s/d FR-17)
+                  Hak Akses Penuh
                 </span>
               </div>
               <h1 className="text-xl sm:text-2xl font-bold text-white">

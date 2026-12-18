@@ -56,7 +56,7 @@ export default function AdminCustomersClient({ initialCustomers = [] }) {
             Direktori Data Pelanggan Studio
           </h1>
           <p className="text-xs sm:text-sm text-neutral-400 mt-1">
-            FR-03 & FR-13: Riwayat pemesanan pelanggan, kontak WhatsApp, domisili, dan akumulasi transaksi.
+            Riwayat pemesanan pelanggan, kontak WhatsApp, domisili, dan akumulasi transaksi.
           </p>
         </div>
       </div>
