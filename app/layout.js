@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import "./globals.css";
 import DesktopNavbar from "@/components/shared/DesktopNavbar";
 import MobileBottomBar from "@/components/shared/MobileBottomBar";
+import { Toaster } from "@/components/ui/sonner";
 
 export const metadata = {
   title: "Iluxy Creative — Studio Fotografi & Private Gallery Padang",
@@ -26,6 +27,9 @@ export default function RootLayout({ children }) {
         <Suspense fallback={null}>
           <MobileBottomBar />
         </Suspense>
+
+        {/* Global Toast Notifications */}
+        <Toaster position="top-right" richColors />
       </body>
     </html>
   );
