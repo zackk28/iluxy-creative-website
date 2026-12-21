@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -176,10 +177,12 @@ export default function AdminPackagesClient({ initialPackages = [], categories =
                 <div>
                   {/* Image & Status Tag */}
                   <div className="relative h-44 rounded-2xl overflow-hidden mb-4 bg-neutral-800">
-                    <img
+                    <Image
                       src={pkg.cover_image_url || "https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=800&q=80"}
                       alt={pkg.name}
-                      className="w-full h-full object-cover"
+                      fill
+                      unoptimized
+                      className="object-cover"
                     />
                     <div className="absolute top-3 left-3 px-2.5 py-0.5 rounded-full bg-neutral-950/80 backdrop-blur-md text-amber-300 font-semibold text-[10px] border border-white/10">
                       {pkg.package_categories?.name || "Kategori"}

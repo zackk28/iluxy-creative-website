@@ -58,10 +58,12 @@ export default function CustomerAvatarUpload({ currentAvatarUrl, fullName = "Pel
       {/* Container Foto Profil */}
       <div className="relative w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-gradient-to-tr from-amber-500 via-amber-400 to-amber-200 flex items-center justify-center text-neutral-950 font-black text-2xl sm:text-3xl shadow-xl shadow-amber-500/20 overflow-hidden border-2 border-amber-300/60">
         {avatarUrl ? (
-          <img
+          <Image
             src={avatarUrl}
             alt={fullName}
-            className="w-full h-full object-cover"
+            fill
+            unoptimized
+            className="object-cover"
           />
         ) : (
           <span>{initial}</span>

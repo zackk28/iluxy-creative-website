@@ -334,11 +334,12 @@ export default function GalleryMasonryView({
               >
                 {/* Photo Display */}
                 <div className="relative w-full aspect-[3/4] bg-neutral-950">
-                  <img
+                  <Image
                     src={photo.watermark_url || photo.original_url}
                     alt={photo.file_name}
-                    className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                    loading="lazy"
+                    fill
+                    unoptimized
+                    className="object-cover transition-transform duration-500 group-hover:scale-105"
                   />
 
                   {/* Watermark Overlay Stamp */}
@@ -520,13 +521,16 @@ export default function GalleryMasonryView({
 
             {/* Image Stage */}
             <div className="relative max-h-[75vh] w-full flex items-center justify-center overflow-hidden rounded-2xl">
-              <img
+              <Image
                 src={
                   displayedPhotos[lightboxIndex].watermark_url ||
                   displayedPhotos[lightboxIndex].original_url
                 }
                 alt={displayedPhotos[lightboxIndex].file_name}
-                className="max-h-[75vh] max-w-full object-contain rounded-2xl shadow-2xl"
+                width={1200}
+                height={900}
+                unoptimized
+                className="max-h-[75vh] max-w-full w-auto h-auto object-contain rounded-2xl shadow-2xl"
               />
             </div>
 

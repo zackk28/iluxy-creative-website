@@ -1,4 +1,5 @@
 import React, { Suspense } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
@@ -79,10 +80,12 @@ async function PackageDetailContent({ params }) {
         <div className="lg:col-span-7 xl:col-span-8 space-y-6">
           {/* Main Cover Image */}
           <div className="relative h-72 sm:h-96 w-full rounded-3xl overflow-hidden bg-neutral-900 border border-white/10 shadow-2xl">
-            <img
+            <Image
               src={pkg.cover_image_url || "https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=800&q=80"}
               alt={pkg.name}
-              className="w-full h-full object-cover"
+              fill
+              unoptimized
+              className="object-cover"
             />
             <div className="absolute inset-0 bg-gradient-to-t from-neutral-950 via-neutral-950/20 to-transparent pointer-events-none" />
 

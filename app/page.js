@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import { 
@@ -269,11 +270,12 @@ export default function HomePage() {
                 <div>
                   {/* Image Cover */}
                   <div className="relative h-48 w-full rounded-xl overflow-hidden mb-4 bg-neutral-800">
-                    <img
+                    <Image
                       src={pkg.cover}
                       alt={pkg.name}
-                      className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                      loading="lazy"
+                      fill
+                      unoptimized
+                      className="object-cover transition-transform duration-500 group-hover:scale-105"
                     />
                     {pkg.isPopular && (
                       <div className="absolute top-3 right-3 px-3 py-1 rounded-full bg-amber-500 text-neutral-950 font-black text-[10px] uppercase tracking-wider shadow-md">

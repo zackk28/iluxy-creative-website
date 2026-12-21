@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useMemo } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import { 
@@ -240,11 +241,12 @@ export default function KatalogView({ initialPackages = [], initialCategories = 
                     <div>
                       {/* Image Preview with Category Badge */}
                       <div className="relative h-52 w-full rounded-xl overflow-hidden mb-4 bg-neutral-800 group/img">
-                        <img
+                        <Image
                           src={pkg.cover_image_url || "https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=800&q=80"}
                           alt={pkg.name}
-                          className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                          loading="lazy"
+                          fill
+                          unoptimized
+                          className="object-cover transition-transform duration-500 group-hover:scale-105"
                         />
                         {/* Gradient Bottom Shadow */}
                         <div className="absolute inset-0 bg-gradient-to-t from-neutral-950/80 via-transparent to-transparent pointer-events-none" />

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion, useMotionValue, useMotionTemplate, useScroll, useSpring } from "framer-motion";
@@ -184,10 +185,12 @@ export default function DesktopNavbar() {
               className="relative w-8 h-8 rounded-full bg-gradient-to-tr from-amber-500 via-amber-400 to-amber-200 flex items-center justify-center text-neutral-950 font-black text-xs shadow-md shadow-amber-500/30 group-hover/logo:shadow-amber-500/60 transition-shadow overflow-hidden border border-amber-300/40"
             >
               {userProfile?.avatarUrl ? (
-                <img
+                <Image
                   src={userProfile.avatarUrl}
                   alt={userProfile.fullName || "Foto Profil"}
-                  className="w-full h-full object-cover rounded-full"
+                  fill
+                  unoptimized
+                  className="object-cover rounded-full"
                 />
               ) : (
                 <span className="relative z-10">{userProfile?.initial || "IX"}</span>
