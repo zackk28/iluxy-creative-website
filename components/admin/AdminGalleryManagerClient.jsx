@@ -2,27 +2,30 @@
 
 import React, { useState, useRef } from "react";
 import Link from "next/link";
-import { 
-  createOrUpdateBookingGallery, 
+import {
+  createOrUpdateBookingGallery,
   uploadGalleryPhotosBatch,
-  deleteGalleryPhoto 
+  saveGalleryMasterZip,
+  deleteGalleryPhoto,
 } from "@/lib/actions/gallery";
-import { 
-  UploadCloud, 
-  FolderPlus, 
-  ShieldCheck, 
-  Eye, 
-  Copy, 
-  Check, 
-  Sparkles, 
-  AlertCircle, 
+import { createClient } from "@/lib/supabase/client";
+import {
+  UploadCloud,
+  FolderPlus,
+  ShieldCheck,
+  Eye,
+  Copy,
+  Check,
+  Sparkles,
+  AlertCircle,
   Image as ImageIcon,
   CheckCircle2,
   Lock,
   ExternalLink,
   ChevronRight,
   Layers,
-  ArrowLeft
+  ArrowLeft,
+  FileArchive,
 } from "lucide-react";
 
 export default function AdminGalleryManagerClient({ 
@@ -44,6 +47,12 @@ export default function AdminGalleryManagerClient({
   const [uploadProgress, setUploadProgress] = useState(0);
   const [uploadStatusText, setUploadStatusText] = useState("");
   const fileInputRef = useRef(null);
+
+  // Master ZIP upload states
+  const [masterZipFile, setMasterZipFile] = useState(null);
+  const [isUploadingZip, setIsUploadingZip] = useState(false);
+  const [zipStatusText, setZipStatusText] = useState("");
+  const zipInputRef = useRef(null);
 
   // Copy PIN/Link feedback
   const [copiedId, setCopiedId] = useState(null);
@@ -126,22 +135,47 @@ export default function AdminGalleryManagerClient({
           ctx.fillText("ILUXY CREATIVE PADANG", badgeX + badgeWidth / 2, badgeY + badgeHeight / 2);
           ctx.restore();
 
-          // Convert ke WebP/JPEG dataUrl
-          const watermarkedDataUrl = canvas.toDataURL("image/jpeg", 0.82);
-          resolve({
-            fileName: file.name,
-            watermarkUrl: watermarkedDataUrl,
-            originalUrl: watermarkedDataUrl, // untuk storage mock
-            fileSize: file.size,
-            width,
-            height,
-          });
+          // Export watermarked JPEG sebagai Blob untuk langsung diunggah ke Supabase Storage
+          canvas.toBlob(
+            (blob) => {
+              if (!blob) {
+                resolve(null);
+                return;
+              }
+              resolve({
+                fileName: file.name,
+                blob,
+                width,
+                height,
+              });
+            },
+            "image/jpeg",
+            0.82
+          );
         };
+        img.onerror = () => resolve(null);
         img.src = e.target.result;
       };
+      reader.onerror = () => resolve(null);
       reader.readAsDataURL(file);
     });
   };
+
+  const getSafeExtension = (file) => {
+    const typeMap = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
+    if (typeMap[file.type]) return typeMap[file.type];
+    const parts = String(file.name || "").split(".");
+    const ext = parts.length > 1 ? parts.pop().toLowerCase() : "jpg";
+    return ["jpg", "jpeg", "png", "webp"].includes(ext) ? (ext === "jpeg" ? "jpg" : ext) : "jpg";
+  };
+
+  const sanitizeBaseName = (name) =>
+    String(name || "photo")
+      .replace(/\.[^.]+$/, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 40) || "photo";
 
   const handleStartMassUpload = async () => {
     if (!selectedGallery) {
@@ -153,42 +187,172 @@ export default function AdminGalleryManagerClient({
       return;
     }
 
+    const allowedTypes = new Set(["image/jpeg", "image/png", "image/webp"]);
+    for (const file of uploadFiles) {
+      if (!allowedTypes.has(file.type)) {
+        alert(`Format berkas "${file.name}" tidak didukung (hanya JPG, PNG, WebP).`);
+        return;
+      }
+      if (file.size > 15 * 1024 * 1024) {
+        alert(`Ukuran "${file.name}" melebihi batas maksimal 15 MB per foto.`);
+        return;
+      }
+    }
+
+    const supabase = createClient();
     setIsWatermarking(true);
     setUploadProgress(0);
-    setUploadStatusText("Memproses watermark otomatis pada canvas...");
+    setUploadStatusText("Memulai watermark & upload ke Supabase Storage...");
 
     try {
-      const processed = [];
+      const processedMetadata = [];
+      const batchStamp = Date.now();
+      const folder = sanitizeBaseName(selectedGallery.access_slug || selectedGallery.id);
+
       for (let i = 0; i < uploadFiles.length; i++) {
-        setUploadStatusText(`Menerapkan watermark: foto ${i + 1} dari ${uploadFiles.length}...`);
-        const result = await processWatermark(uploadFiles[i]);
-        processed.push(result);
+        const file = uploadFiles[i];
+        setUploadStatusText(`Watermark & upload foto ${i + 1} dari ${uploadFiles.length}...`);
+
+        const result = await processWatermark(file);
+        if (!result?.blob) {
+          throw new Error(`Gagal merender watermark untuk "${file.name}".`);
+        }
+
+        const safeBase = `${batchStamp}-${i + 1}-${sanitizeBaseName(file.name)}`;
+        const origExt = getSafeExtension(file);
+        const wmPath = `${folder}/${safeBase}-wm.jpg`;
+        const origPath = `${folder}/${safeBase}.${origExt}`;
+
+        // 1. Upload preview ber-watermark ke bucket publik 'gallery-watermarked'
+        const { error: wmUploadErr } = await supabase.storage
+          .from("gallery-watermarked")
+          .upload(wmPath, result.blob, {
+            contentType: "image/jpeg",
+            upsert: false,
+          });
+
+        if (wmUploadErr) {
+          throw new Error(
+            `Gagal upload watermark "${file.name}" ke bucket gallery-watermarked: ${wmUploadErr.message}`
+          );
+        }
+
+        // 2. Upload foto asli resolusi penuh ke bucket privat 'gallery-originals'
+        const { error: origUploadErr } = await supabase.storage
+          .from("gallery-originals")
+          .upload(origPath, file, {
+            contentType: file.type,
+            upsert: false,
+          });
+
+        if (origUploadErr) {
+          await supabase.storage.from("gallery-watermarked").remove([wmPath]);
+          throw new Error(
+            `Gagal upload original "${file.name}" ke bucket gallery-originals: ${origUploadErr.message}`
+          );
+        }
+
+        const { data: wmPublic } = supabase.storage
+          .from("gallery-watermarked")
+          .getPublicUrl(wmPath);
+
+        processedMetadata.push({
+          fileName: file.name,
+          watermarkUrl: wmPublic.publicUrl,
+          originalUrl: origPath,
+          thumbnailUrl: wmPublic.publicUrl,
+          fileSizeBytes: file.size,
+          width: result.width,
+          height: result.height,
+        });
+
         setUploadProgress(Math.round(((i + 1) / uploadFiles.length) * 85));
       }
 
-      setUploadStatusText("Menyimpan katalog foto ke database galeri privat...");
-      const res = await uploadGalleryPhotosBatch(selectedGallery.id, processed);
+      setUploadStatusText("Menyimpan metadata foto ke database galeri privat...");
+      const res = await uploadGalleryPhotosBatch(selectedGallery.id, processedMetadata);
 
       if (res.error) {
-        alert("Gagal unggah foto: " + res.error);
+        alert("Gagal menyimpan metadata foto: " + res.error);
         setIsWatermarking(false);
         return;
       }
 
       setUploadProgress(100);
       setUploadStatusText("Selesai! Galeri berhasil dipublikasikan.");
-      alert(`Sukses! ${processed.length} foto berhasil di-watermark dan dipublikasikan.`);
-      
-      // Reset form
+      alert(`Sukses! ${processedMetadata.length} foto berhasil diunggah ke Storage (watermark & original terpisah).`);
+
       setUploadFiles([]);
       if (fileInputRef.current) fileInputRef.current.value = "";
       setActiveTab("list");
       window.location.reload();
     } catch (err) {
       console.error(err);
-      alert("Terjadi kesalahan saat memproses foto.");
+      alert(err?.message || "Terjadi kesalahan saat memproses dan mengunggah foto.");
     } finally {
       setIsWatermarking(false);
+    }
+  };
+
+  const handleUploadMasterZip = async () => {
+    if (!selectedGallery) {
+      alert("Silakan pilih galeri sesi terlebih dahulu.");
+      return;
+    }
+    if (!masterZipFile) {
+      alert("Pilih file arsip .zip terlebih dahulu.");
+      return;
+    }
+    if (!masterZipFile.name.toLowerCase().endsWith(".zip")) {
+      alert("Format arsip wajib berupa file .zip.");
+      return;
+    }
+
+    const supabase = createClient();
+    setIsUploadingZip(true);
+    setZipStatusText("Mengunggah arsip Master ZIP ke bucket privat...");
+
+    try {
+      const folder = sanitizeBaseName(selectedGallery.access_slug || selectedGallery.id);
+      const zipPath = `${folder}/master-${Date.now()}.zip`;
+
+      const { error: zipErr } = await supabase.storage
+        .from("master-zips")
+        .upload(zipPath, masterZipFile, {
+          contentType: "application/zip",
+          upsert: false,
+        });
+
+      if (zipErr) {
+        throw new Error(`Gagal mengunggah ke bucket master-zips: ${zipErr.message}`);
+      }
+
+      setZipStatusText("Menyimpan referensi Master ZIP ke database...");
+      const res = await saveGalleryMasterZip(selectedGallery.id, zipPath);
+      if (res?.error) {
+        await supabase.storage.from("master-zips").remove([zipPath]);
+        alert(res.error);
+        return;
+      }
+
+      setGalleries((prev) =>
+        prev.map((g) =>
+          g.id === selectedGallery.id ? { ...g, master_zip_path: zipPath } : g
+        )
+      );
+      setSelectedGallery((prev) =>
+        prev ? { ...prev, master_zip_path: zipPath } : prev
+      );
+      setMasterZipFile(null);
+      if (zipInputRef.current) zipInputRef.current.value = "";
+      setZipStatusText("");
+      alert(res.message);
+    } catch (err) {
+      console.error(err);
+      alert(err?.message || "Gagal mengunggah arsip Master ZIP.");
+      setZipStatusText("");
+    } finally {
+      setIsUploadingZip(false);
     }
   };
 
@@ -286,7 +450,7 @@ export default function AdminGalleryManagerClient({
                   >
                     <div>
                       {/* Top Badges */}
-                      <div className="flex items-center justify-between gap-2 mb-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                         <span
                           className={`text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-full ${
                             gal.status === "PUBLISHED"
@@ -299,15 +463,26 @@ export default function AdminGalleryManagerClient({
                           {gal.status === "PROOFING_SUBMITTED" ? "Kurasi Dikirim" : gal.status}
                         </span>
 
-                        <span
-                          className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${
-                            isPaid
-                              ? "bg-amber-500/10 text-amber-400 border border-amber-500/20"
-                              : "bg-neutral-800 text-neutral-400"
-                          }`}
-                        >
-                          {isPaid ? "Lunas (Akses ZIP Aktif)" : "Belum Lunas"}
-                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${
+                              gal.master_zip_path
+                                ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
+                                : "bg-neutral-800 text-neutral-500"
+                            }`}
+                          >
+                            {gal.master_zip_path ? "ZIP Siap" : "ZIP Kosong"}
+                          </span>
+                          <span
+                            className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${
+                              isPaid
+                                ? "bg-amber-500/10 text-amber-400 border border-amber-500/20"
+                                : "bg-neutral-800 text-neutral-400"
+                            }`}
+                          >
+                            {isPaid ? "Lunas" : "Belum Lunas"}
+                          </span>
+                        </div>
                       </div>
 
                       {/* Title & Info */}
@@ -636,6 +811,64 @@ export default function AdminGalleryManagerClient({
               <Sparkles className="w-4 h-4" />
               <span>Proses Auto-Watermark & Terbitkan</span>
             </button>
+          </div>
+
+          {/* PANEL UPLOAD ARSIP MASTER ZIP ASLI */}
+          <div className="mt-8 pt-6 border-t border-white/10 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                  <FileArchive className="w-4 h-4 text-amber-400" />
+                  <span>Arsip Master ZIP Resolusi Penuh</span>
+                </h3>
+                <p className="text-xs text-neutral-400 mt-0.5">
+                  Unggah file <code className="text-neutral-300">.zip</code> asli ke bucket privat <code className="text-neutral-300">master-zips</code> (tersedia untuk klien hanya setelah invoice lunas).
+                </p>
+              </div>
+
+              <span
+                className={`text-[10px] font-bold px-2.5 py-1 rounded-full self-start sm:self-auto ${
+                  selectedGallery.master_zip_path
+                    ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
+                    : "bg-neutral-800 text-neutral-400 border border-white/10"
+                }`}
+              >
+                {selectedGallery.master_zip_path ? "ZIP Sudah Tersedia" : "Belum Diunggah"}
+              </span>
+            </div>
+
+            {selectedGallery.master_zip_path && (
+              <div className="px-3.5 py-2 rounded-xl bg-neutral-950/70 border border-white/10 text-[11px] font-mono text-neutral-300 truncate">
+                Path aktif: {selectedGallery.master_zip_path}
+              </div>
+            )}
+
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+              <input
+                ref={zipInputRef}
+                type="file"
+                accept=".zip,application/zip,application/x-zip-compressed"
+                onChange={(e) => setMasterZipFile(e.target.files?.[0] || null)}
+                className="flex-1 text-xs text-neutral-300 file:mr-3 file:py-2 file:px-3.5 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-neutral-800 file:text-neutral-200 hover:file:bg-neutral-700 cursor-pointer"
+              />
+
+              <button
+                type="button"
+                onClick={handleUploadMasterZip}
+                disabled={isUploadingZip || !masterZipFile}
+                className="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-neutral-950 font-extrabold text-xs uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer transition-colors"
+              >
+                <FileArchive className="w-4 h-4" />
+                <span>{isUploadingZip ? "Mengunggah..." : "Upload Master ZIP"}</span>
+              </button>
+            </div>
+
+            {zipStatusText && (
+              <p className="text-xs text-amber-400">{zipStatusText}</p>
+            )}
+            <p className="text-[11px] text-neutral-500">
+              * Catatan: batas ukuran unggahan standar pada Supabase Free tier adalah 50 MB per file. Untuk album besar, kompres arsip terlebih dahulu atau tingkatkan batas di pengaturan Storage Supabase.
+            </p>
           </div>
         </div>
       )}

@@ -147,12 +147,15 @@ CREATE TABLE IF NOT EXISTS galleries (
     access_slug TEXT UNIQUE NOT NULL,
     access_pin_hash TEXT NOT NULL,
     max_selection_quota INT NOT NULL DEFAULT 20 CHECK (max_selection_quota > 0),
+    master_zip_path TEXT,
     status gallery_status DEFAULT 'DRAFT',
     published_at TIMESTAMPTZ,
     expires_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ DEFAULT NOW(),
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );
+
+ALTER TABLE galleries ADD COLUMN IF NOT EXISTS master_zip_path TEXT;
 
 CREATE TABLE IF NOT EXISTS media_assets (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -205,7 +208,7 @@ ALTER TABLE bookings
 ADD CONSTRAINT no_overlapping_bookings
 EXCLUDE USING gist (
     session_date WITH =,
-    tsrange(('2000-01-01 ' || start_time)::timestamp, ('2000-01-01 ' || end_time)::timestamp) WITH &&
+    tsrange(DATE '2000-01-01' + start_time, DATE '2000-01-01' + end_time) WITH &&
 ) WHERE (status NOT IN ('CANCELLED'));
 
 CREATE OR REPLACE FUNCTION check_slot_availability(p_date DATE, p_start TIME, p_end TIME)
@@ -292,41 +295,67 @@ AFTER INSERT ON auth.users
 FOR EACH ROW EXECUTE FUNCTION handle_new_auth_user();
 
 -- Public read for categories & active packages
+DROP POLICY IF EXISTS "Public Read Categories" ON package_categories;
 CREATE POLICY "Public Read Categories" ON package_categories FOR SELECT USING (true);
+DROP POLICY IF EXISTS "Public Read Active Packages" ON packages;
 CREATE POLICY "Public Read Active Packages" ON packages FOR SELECT USING (is_active = true);
+DROP POLICY IF EXISTS "Admin Full Packages" ON packages;
 CREATE POLICY "Admin Full Packages" ON packages FOR ALL USING (is_admin());
+DROP POLICY IF EXISTS "Admin Full Categories" ON package_categories;
 CREATE POLICY "Admin Full Categories" ON package_categories FOR ALL USING (is_admin());
 
 -- Users & Customers
+DROP POLICY IF EXISTS "User Self Access" ON users;
 CREATE POLICY "User Self Access" ON users FOR SELECT USING (auth.uid() = id OR is_admin());
+DROP POLICY IF EXISTS "User Self Insert" ON users;
 CREATE POLICY "User Self Insert" ON users FOR INSERT WITH CHECK (auth.uid() = id AND role = 'CLIENT');
+DROP POLICY IF EXISTS "User Self Update" ON users;
 CREATE POLICY "User Self Update" ON users FOR UPDATE USING (auth.uid() = id OR is_admin());
+DROP POLICY IF EXISTS "Customer Self Access" ON customers;
 CREATE POLICY "Customer Self Access" ON customers FOR SELECT USING (auth.uid() = user_id OR is_admin());
+DROP POLICY IF EXISTS "Customer Self Insert" ON customers;
 CREATE POLICY "Customer Self Insert" ON customers FOR INSERT WITH CHECK (auth.uid() = user_id);
+DROP POLICY IF EXISTS "Customer Self Update" ON customers;
 CREATE POLICY "Customer Self Update" ON customers FOR UPDATE USING (auth.uid() = user_id OR is_admin());
 
 -- Bookings
+DROP POLICY IF EXISTS "Customer View Own Bookings" ON bookings;
 CREATE POLICY "Customer View Own Bookings" ON bookings FOR SELECT 
 USING (customer_id IN (SELECT id FROM customers WHERE user_id = auth.uid()) OR is_admin());
+DROP POLICY IF EXISTS "Customer Insert Booking" ON bookings;
 CREATE POLICY "Customer Insert Booking" ON bookings FOR INSERT 
 WITH CHECK (customer_id IN (SELECT id FROM customers WHERE user_id = auth.uid()) OR is_admin());
+DROP POLICY IF EXISTS "Admin Manage Bookings" ON bookings;
 CREATE POLICY "Admin Manage Bookings" ON bookings FOR ALL USING (is_admin());
 
 -- Invoices & Payments
+DROP POLICY IF EXISTS "Customer View Own Invoices" ON invoices;
 CREATE POLICY "Customer View Own Invoices" ON invoices FOR SELECT 
 USING (booking_id IN (SELECT b.id FROM bookings b JOIN customers c ON b.customer_id = c.id WHERE c.user_id = auth.uid()) OR is_admin());
+DROP POLICY IF EXISTS "Customer Insert Invoice" ON invoices;
 CREATE POLICY "Customer Insert Invoice" ON invoices FOR INSERT
 WITH CHECK (booking_id IN (SELECT b.id FROM bookings b JOIN customers c ON b.customer_id = c.id WHERE c.user_id = auth.uid()) OR is_admin());
+DROP POLICY IF EXISTS "Admin Manage Invoices" ON invoices;
 CREATE POLICY "Admin Manage Invoices" ON invoices FOR ALL USING (is_admin());
+DROP POLICY IF EXISTS "Customer View Own Payments" ON payments;
 CREATE POLICY "Customer View Own Payments" ON payments FOR SELECT 
 USING (invoice_id IN (SELECT i.id FROM invoices i JOIN bookings b ON i.booking_id = b.id JOIN customers c ON b.customer_id = c.id WHERE c.user_id = auth.uid()) OR is_admin());
+DROP POLICY IF EXISTS "Customer Insert Payment" ON payments;
 CREATE POLICY "Customer Insert Payment" ON payments FOR INSERT 
 WITH CHECK (invoice_id IN (SELECT i.id FROM invoices i JOIN bookings b ON i.booking_id = b.id JOIN customers c ON b.customer_id = c.id WHERE c.user_id = auth.uid()) OR is_admin());
+DROP POLICY IF EXISTS "Admin Manage Payments" ON payments;
 CREATE POLICY "Admin Manage Payments" ON payments FOR ALL USING (is_admin());
 
 -- Galleries & Proofing
+DROP POLICY IF EXISTS "Public Read Published Galleries" ON galleries;
 CREATE POLICY "Public Read Published Galleries" ON galleries FOR SELECT USING (status != 'DRAFT' OR is_admin());
+DROP POLICY IF EXISTS "Admin Manage Galleries" ON galleries;
+CREATE POLICY "Admin Manage Galleries" ON galleries FOR ALL USING (is_admin()) WITH CHECK (is_admin());
+DROP POLICY IF EXISTS "Media Assets Read" ON media_assets;
 CREATE POLICY "Media Assets Read" ON media_assets FOR SELECT USING (true);
+DROP POLICY IF EXISTS "Admin Manage Media Assets" ON media_assets;
+CREATE POLICY "Admin Manage Media Assets" ON media_assets FOR ALL USING (is_admin()) WITH CHECK (is_admin());
+DROP POLICY IF EXISTS "Owner Proofing Access" ON proofing_selections;
 CREATE POLICY "Owner Proofing Access" ON proofing_selections FOR ALL
 USING (
     gallery_id IN (
@@ -336,6 +365,7 @@ USING (
         WHERE c.user_id = auth.uid()
     ) OR is_admin()
 );
+DROP POLICY IF EXISTS "Owner Master Downloads Access" ON master_downloads;
 CREATE POLICY "Owner Master Downloads Access" ON master_downloads FOR SELECT
 USING (
     gallery_id IN (
@@ -346,6 +376,30 @@ USING (
         WHERE c.user_id = auth.uid() AND i.status = 'PAID'
     ) OR is_admin()
 );
+DROP POLICY IF EXISTS "Owner Insert Master Downloads" ON master_downloads;
+CREATE POLICY "Owner Insert Master Downloads" ON master_downloads FOR INSERT
+WITH CHECK (
+    gallery_id IN (
+        SELECT g.id FROM galleries g
+        JOIN bookings b ON g.booking_id = b.id
+        JOIN customers c ON b.customer_id = c.id
+        JOIN invoices i ON i.booking_id = b.id
+        WHERE c.user_id = auth.uid() AND i.status = 'PAID'
+    ) OR is_admin()
+);
+DROP POLICY IF EXISTS "Owner Update Master Downloads" ON master_downloads;
+CREATE POLICY "Owner Update Master Downloads" ON master_downloads FOR UPDATE
+USING (
+    gallery_id IN (
+        SELECT g.id FROM galleries g
+        JOIN bookings b ON g.booking_id = b.id
+        JOIN customers c ON b.customer_id = c.id
+        JOIN invoices i ON i.booking_id = b.id
+        WHERE c.user_id = auth.uid() AND i.status = 'PAID'
+    ) OR is_admin()
+);
+DROP POLICY IF EXISTS "Admin Manage Master Downloads" ON master_downloads;
+CREATE POLICY "Admin Manage Master Downloads" ON master_downloads FOR ALL USING (is_admin()) WITH CHECK (is_admin());
 
 -- Grant privileges to anon and authenticated roles
 GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
@@ -353,13 +407,72 @@ GRANT ALL ON ALL TABLES IN SCHEMA public TO anon, authenticated, service_role;
 GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated, service_role;
 GRANT ALL ON ALL ROUTINES IN SCHEMA public TO anon, authenticated, service_role;
 
--- 11. STORAGE BUCKETS
+-- 11. STORAGE BUCKETS & RLS POLICIES
 INSERT INTO storage.buckets (id, name, public) VALUES 
+('avatars', 'avatars', true),
 ('payment-proofs', 'payment-proofs', false),
 ('gallery-watermarked', 'gallery-watermarked', true),
 ('gallery-originals', 'gallery-originals', false),
 ('master-zips', 'master-zips', false)
-ON CONFLICT (id) DO NOTHING;
+ON CONFLICT (id) DO UPDATE SET public = EXCLUDED.public;
+
+DROP POLICY IF EXISTS "Public Read Avatars" ON storage.objects;
+CREATE POLICY "Public Read Avatars" ON storage.objects FOR SELECT
+USING (bucket_id = 'avatars');
+
+DROP POLICY IF EXISTS "Authenticated Upload Avatars" ON storage.objects;
+CREATE POLICY "Authenticated Upload Avatars" ON storage.objects FOR INSERT
+WITH CHECK (bucket_id = 'avatars' AND auth.role() = 'authenticated');
+
+DROP POLICY IF EXISTS "Authenticated Upload Proofs" ON storage.objects;
+CREATE POLICY "Authenticated Upload Proofs" ON storage.objects FOR INSERT
+WITH CHECK (bucket_id = 'payment-proofs' AND auth.role() = 'authenticated');
+
+DROP POLICY IF EXISTS "Admin Read Proofs" ON storage.objects;
+CREATE POLICY "Admin Read Proofs" ON storage.objects FOR SELECT
+USING (bucket_id = 'payment-proofs' AND public.is_admin());
+
+DROP POLICY IF EXISTS "Admin Delete Proofs" ON storage.objects;
+CREATE POLICY "Admin Delete Proofs" ON storage.objects FOR DELETE
+USING (bucket_id = 'payment-proofs' AND public.is_admin());
+
+DROP POLICY IF EXISTS "Public Read Watermarked Photos" ON storage.objects;
+CREATE POLICY "Public Read Watermarked Photos" ON storage.objects FOR SELECT
+USING (bucket_id = 'gallery-watermarked');
+
+DROP POLICY IF EXISTS "Admin Upload Watermarked Photos" ON storage.objects;
+CREATE POLICY "Admin Upload Watermarked Photos" ON storage.objects FOR INSERT
+WITH CHECK (bucket_id = 'gallery-watermarked' AND public.is_admin());
+
+DROP POLICY IF EXISTS "Admin Manage Watermarked Photos" ON storage.objects;
+CREATE POLICY "Admin Manage Watermarked Photos" ON storage.objects FOR DELETE
+USING (bucket_id = 'gallery-watermarked' AND public.is_admin());
+
+DROP POLICY IF EXISTS "Admin Manage Original Photos" ON storage.objects;
+CREATE POLICY "Admin Manage Original Photos" ON storage.objects FOR ALL
+USING (bucket_id = 'gallery-originals' AND public.is_admin())
+WITH CHECK (bucket_id = 'gallery-originals' AND public.is_admin());
+
+DROP POLICY IF EXISTS "Admin Manage Master Zips" ON storage.objects;
+CREATE POLICY "Admin Manage Master Zips" ON storage.objects FOR ALL
+USING (bucket_id = 'master-zips' AND public.is_admin())
+WITH CHECK (bucket_id = 'master-zips' AND public.is_admin());
+
+DROP POLICY IF EXISTS "Paid Owner Read Master Zips" ON storage.objects;
+CREATE POLICY "Paid Owner Read Master Zips" ON storage.objects FOR SELECT
+USING (
+    bucket_id = 'master-zips' AND (
+        public.is_admin() OR EXISTS (
+            SELECT 1 FROM public.galleries g
+            JOIN public.bookings b ON g.booking_id = b.id
+            JOIN public.customers c ON b.customer_id = c.id
+            JOIN public.invoices i ON i.booking_id = b.id
+            WHERE g.master_zip_path = storage.objects.name
+              AND c.user_id = auth.uid()
+              AND i.status = 'PAID'
+        )
+    )
+);
 
 -- 12. SEED DATA KATALOG (ILUXY CREATIVE INITIAL PACKAGES)
 INSERT INTO package_categories (id, name, slug, description, display_order) VALUES

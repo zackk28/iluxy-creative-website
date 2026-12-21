@@ -32,11 +32,18 @@ export default function PaymentUploadModal({
   invoiceId,
   dpAmount = 0,
   remainingAmount = 0,
+  totalAmount = null,
   invoiceStatus = "UNPAID",
   onSuccess,
 }) {
+  const isPartiallyPaid = invoiceStatus === "PARTIALLY_PAID";
+  const resolvedTotal =
+    Number(totalAmount) > 0
+      ? Number(totalAmount)
+      : (Number(dpAmount) || 0) + (Number(remainingAmount) || 0);
+
   const [paymentType, setPaymentType] = useState(
-    invoiceStatus === "PARTIALLY_PAID" ? "SETTLEMENT" : "DP"
+    isPartiallyPaid ? "REMAINING" : "DP"
   );
   const [bankName, setBankName] = useState("Bank Nagari (Studio)");
   const [senderAccountName, setSenderAccountName] = useState("");
@@ -49,7 +56,12 @@ export default function PaymentUploadModal({
 
   if (!isOpen) return null;
 
-  const currentAmount = paymentType === "DP" ? dpAmount : remainingAmount;
+  const currentAmount =
+    paymentType === "DP"
+      ? dpAmount
+      : paymentType === "FULL_PAYMENT"
+      ? resolvedTotal
+      : remainingAmount;
 
   function handleFileChange(e) {
     const file = e.target.files?.[0];
@@ -163,38 +175,51 @@ export default function PaymentUploadModal({
               </div>
             )}
 
-            {/* Pilihan Tipe Pembayaran (DP vs Pelunasan) */}
+            {/* Pilihan Tipe Pembayaran sesuai ENUM DB: DP | REMAINING | FULL_PAYMENT */}
             <div className="space-y-1.5">
               <label className="text-xs font-bold text-neutral-300 uppercase tracking-wider block">
                 Jenis Pembayaran
               </label>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setPaymentType("DP")}
-                  className={`p-3 rounded-2xl border text-left transition-all cursor-pointer ${
-                    paymentType === "DP"
-                      ? "bg-amber-500/15 border-amber-500/50 text-white"
-                      : "bg-neutral-950/60 border-white/5 text-neutral-400 hover:text-neutral-200"
-                  }`}
-                >
-                  <span className="text-[10px] uppercase font-bold text-amber-400 block">Uang Muka (DP)</span>
-                  <span className="text-sm font-black">{formatRupiah(dpAmount)}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setPaymentType("SETTLEMENT")}
-                  className={`p-3 rounded-2xl border text-left transition-all cursor-pointer ${
-                    paymentType === "SETTLEMENT"
-                      ? "bg-amber-500/15 border-amber-500/50 text-white"
-                      : "bg-neutral-950/60 border-white/5 text-neutral-400 hover:text-neutral-200"
-                  }`}
-                >
-                  <span className="text-[10px] uppercase font-bold text-amber-400 block">Pelunasan</span>
+              {isPartiallyPaid ? (
+                <div className="p-3 rounded-2xl border bg-amber-500/15 border-amber-500/50 text-white">
+                  <span className="text-[10px] uppercase font-bold text-amber-400 block">
+                    Pelunasan Sisa Tagihan
+                  </span>
                   <span className="text-sm font-black">{formatRupiah(remainingAmount)}</span>
-                </button>
-              </div>
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPaymentType("DP")}
+                    className={`p-3 rounded-2xl border text-left transition-all cursor-pointer ${
+                      paymentType === "DP"
+                        ? "bg-amber-500/15 border-amber-500/50 text-white"
+                        : "bg-neutral-950/60 border-white/5 text-neutral-400 hover:text-neutral-200"
+                    }`}
+                  >
+                    <span className="text-[10px] uppercase font-bold text-amber-400 block">
+                      Uang Muka (DP)
+                    </span>
+                    <span className="text-sm font-black">{formatRupiah(dpAmount)}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setPaymentType("FULL_PAYMENT")}
+                    className={`p-3 rounded-2xl border text-left transition-all cursor-pointer ${
+                      paymentType === "FULL_PAYMENT"
+                        ? "bg-amber-500/15 border-amber-500/50 text-white"
+                        : "bg-neutral-950/60 border-white/5 text-neutral-400 hover:text-neutral-200"
+                    }`}
+                  >
+                    <span className="text-[10px] uppercase font-bold text-amber-400 block">
+                      Bayar Penuh
+                    </span>
+                    <span className="text-sm font-black">{formatRupiah(resolvedTotal)}</span>
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* Bank Tujuan & Nama Pengirim */}
@@ -248,6 +273,7 @@ export default function PaymentUploadModal({
                       src={previewUrl}
                       alt="Pratinjau Struk"
                       fill
+                      unoptimized
                       className="object-contain"
                     />
                     <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center text-xs font-bold text-white transition-opacity">

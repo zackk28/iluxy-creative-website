@@ -24,7 +24,7 @@ import {
   Trash2,
 } from "lucide-react";
 import AnimatedButton from "@/components/ui/AnimatedButton";
-import { verifyPaymentStatus } from "@/lib/actions/payments";
+import { getPaymentProofSignedUrl, verifyPaymentStatus } from "@/lib/actions/payments";
 import { assignCrew, removeCrewAssignment } from "@/lib/actions/crew";
 
 function formatRupiah(amount) {
@@ -40,6 +40,7 @@ export default function AdminVerificationClient({ initialPayments = [] }) {
   const [filter, setFilter] = useState("PENDING_VERIFICATION");
   const [searchQuery, setSearchQuery] = useState("");
   const [previewImage, setPreviewImage] = useState(null);
+  const [previewLoadingId, setPreviewLoadingId] = useState(null);
 
   // Modal Penugasan Kru
   const [crewModalBooking, setCrewModalBooking] = useState(null);
@@ -66,6 +67,23 @@ export default function AdminVerificationClient({ initialPayments = [] }) {
 
     return matchesFilter && matchesSearch;
   });
+
+  async function handleOpenProofPreview(paymentId) {
+    setPreviewLoadingId(paymentId);
+    try {
+      const res = await getPaymentProofSignedUrl(paymentId);
+      if (res?.error || !res?.url) {
+        alert(res?.error || "Gagal memuat bukti transfer.");
+        return;
+      }
+      setPreviewImage(res.url);
+    } catch (err) {
+      console.error(err);
+      alert("Gagal memuat pratinjau bukti transfer.");
+    } finally {
+      setPreviewLoadingId(null);
+    }
+  }
 
   async function handleVerify(paymentId) {
     setLoadingActionId(paymentId);
@@ -238,7 +256,11 @@ export default function AdminVerificationClient({ initialPayments = [] }) {
                           : "Menunggu Verifikasi"}
                       </span>
                       <span className="px-2 py-0.5 rounded-full bg-neutral-800 text-[10px] font-semibold text-neutral-300">
-                        {p.payment_type === "DP" ? "Uang Muka (DP)" : "Pelunasan"}
+                        {p.payment_type === "DP"
+                          ? "Uang Muka (DP)"
+                          : p.payment_type === "FULL_PAYMENT" || p.payment_type === "FULL"
+                          ? "Pembayaran Penuh"
+                          : "Pelunasan"}
                       </span>
                     </div>
 
@@ -323,11 +345,20 @@ export default function AdminVerificationClient({ initialPayments = [] }) {
                 <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
                   <button
                     type="button"
-                    onClick={() => setPreviewImage(p.proof_image_url)}
-                    className="px-4 py-2 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-xs font-bold text-neutral-300 hover:text-white flex items-center gap-1.5 transition-colors cursor-pointer"
+                    onClick={() => handleOpenProofPreview(p.id)}
+                    disabled={previewLoadingId === p.id}
+                    className="px-4 py-2 rounded-xl bg-neutral-800 hover:bg-neutral-700 disabled:opacity-60 text-xs font-bold text-neutral-300 hover:text-white flex items-center gap-1.5 transition-colors cursor-pointer"
                   >
-                    <Eye className="w-3.5 h-3.5" />
-                    <span>Lihat Struk Bukti Transfer</span>
+                    {previewLoadingId === p.id ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Eye className="w-3.5 h-3.5" />
+                    )}
+                    <span>
+                      {previewLoadingId === p.id
+                        ? "Memuat Struk..."
+                        : "Lihat Struk Bukti Transfer"}
+                    </span>
                   </button>
 
                   {isPending && (
@@ -376,6 +407,7 @@ export default function AdminVerificationClient({ initialPayments = [] }) {
                 src={previewImage}
                 alt="Struk Transfer"
                 fill
+                unoptimized
                 className="object-contain"
               />
             </div>

@@ -855,6 +855,7 @@ export default function InvoiceDetailClient({ invoice }) {
         invoiceId={invoice.id}
         dpAmount={dpAmount}
         remainingAmount={remainingAmount}
+        totalAmount={totalAmount}
         invoiceStatus={invoice.status}
         onSuccess={() => {
           router.refresh();

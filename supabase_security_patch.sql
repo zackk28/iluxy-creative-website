@@ -137,7 +137,7 @@ ALTER TABLE bookings
 ADD CONSTRAINT no_overlapping_bookings
 EXCLUDE USING gist (
     session_date WITH =,
-    tsrange(('2000-01-01 ' || start_time)::timestamp, ('2000-01-01 ' || end_time)::timestamp) WITH &&
+    tsrange(DATE '2000-01-01' + start_time, DATE '2000-01-01' + end_time) WITH &&
 ) WHERE (status NOT IN ('CANCELLED'));
 
 CREATE OR REPLACE FUNCTION check_slot_availability(p_date DATE, p_start TIME, p_end TIME)
@@ -151,3 +151,108 @@ BEGIN
     );
 END;
 $$ LANGUAGE plpgsql SET search_path = public;
+
+-- 5. [P0] KOLOM MASTER ZIP, RLS GALERI/MEDIA/MASTER DOWNLOADS & STORAGE POLICIES
+ALTER TABLE galleries ADD COLUMN IF NOT EXISTS master_zip_path TEXT;
+
+DROP POLICY IF EXISTS "Admin Manage Galleries" ON galleries;
+CREATE POLICY "Admin Manage Galleries" ON galleries FOR ALL
+USING (is_admin()) WITH CHECK (is_admin());
+
+DROP POLICY IF EXISTS "Admin Manage Media Assets" ON media_assets;
+CREATE POLICY "Admin Manage Media Assets" ON media_assets FOR ALL
+USING (is_admin()) WITH CHECK (is_admin());
+
+DROP POLICY IF EXISTS "Owner Insert Master Downloads" ON master_downloads;
+CREATE POLICY "Owner Insert Master Downloads" ON master_downloads FOR INSERT
+WITH CHECK (
+    gallery_id IN (
+        SELECT g.id FROM galleries g
+        JOIN bookings b ON g.booking_id = b.id
+        JOIN customers c ON b.customer_id = c.id
+        JOIN invoices i ON i.booking_id = b.id
+        WHERE c.user_id = auth.uid() AND i.status = 'PAID'
+    ) OR is_admin()
+);
+
+DROP POLICY IF EXISTS "Owner Update Master Downloads" ON master_downloads;
+CREATE POLICY "Owner Update Master Downloads" ON master_downloads FOR UPDATE
+USING (
+    gallery_id IN (
+        SELECT g.id FROM galleries g
+        JOIN bookings b ON g.booking_id = b.id
+        JOIN customers c ON b.customer_id = c.id
+        JOIN invoices i ON i.booking_id = b.id
+        WHERE c.user_id = auth.uid() AND i.status = 'PAID'
+    ) OR is_admin()
+);
+
+DROP POLICY IF EXISTS "Admin Manage Master Downloads" ON master_downloads;
+CREATE POLICY "Admin Manage Master Downloads" ON master_downloads FOR ALL
+USING (is_admin()) WITH CHECK (is_admin());
+
+INSERT INTO storage.buckets (id, name, public) VALUES
+('avatars', 'avatars', true),
+('payment-proofs', 'payment-proofs', false),
+('gallery-watermarked', 'gallery-watermarked', true),
+('gallery-originals', 'gallery-originals', false),
+('master-zips', 'master-zips', false)
+ON CONFLICT (id) DO UPDATE SET public = EXCLUDED.public;
+
+DROP POLICY IF EXISTS "Public Read Avatars" ON storage.objects;
+CREATE POLICY "Public Read Avatars" ON storage.objects FOR SELECT
+USING (bucket_id = 'avatars');
+
+DROP POLICY IF EXISTS "Authenticated Upload Avatars" ON storage.objects;
+CREATE POLICY "Authenticated Upload Avatars" ON storage.objects FOR INSERT
+WITH CHECK (bucket_id = 'avatars' AND auth.role() = 'authenticated');
+
+DROP POLICY IF EXISTS "Authenticated Upload Proofs" ON storage.objects;
+CREATE POLICY "Authenticated Upload Proofs" ON storage.objects FOR INSERT
+WITH CHECK (bucket_id = 'payment-proofs' AND auth.role() = 'authenticated');
+
+DROP POLICY IF EXISTS "Admin Read Proofs" ON storage.objects;
+CREATE POLICY "Admin Read Proofs" ON storage.objects FOR SELECT
+USING (bucket_id = 'payment-proofs' AND public.is_admin());
+
+DROP POLICY IF EXISTS "Admin Delete Proofs" ON storage.objects;
+CREATE POLICY "Admin Delete Proofs" ON storage.objects FOR DELETE
+USING (bucket_id = 'payment-proofs' AND public.is_admin());
+
+DROP POLICY IF EXISTS "Public Read Watermarked Photos" ON storage.objects;
+CREATE POLICY "Public Read Watermarked Photos" ON storage.objects FOR SELECT
+USING (bucket_id = 'gallery-watermarked');
+
+DROP POLICY IF EXISTS "Admin Upload Watermarked Photos" ON storage.objects;
+CREATE POLICY "Admin Upload Watermarked Photos" ON storage.objects FOR INSERT
+WITH CHECK (bucket_id = 'gallery-watermarked' AND public.is_admin());
+
+DROP POLICY IF EXISTS "Admin Manage Watermarked Photos" ON storage.objects;
+CREATE POLICY "Admin Manage Watermarked Photos" ON storage.objects FOR DELETE
+USING (bucket_id = 'gallery-watermarked' AND public.is_admin());
+
+DROP POLICY IF EXISTS "Admin Manage Original Photos" ON storage.objects;
+CREATE POLICY "Admin Manage Original Photos" ON storage.objects FOR ALL
+USING (bucket_id = 'gallery-originals' AND public.is_admin())
+WITH CHECK (bucket_id = 'gallery-originals' AND public.is_admin());
+
+DROP POLICY IF EXISTS "Admin Manage Master Zips" ON storage.objects;
+CREATE POLICY "Admin Manage Master Zips" ON storage.objects FOR ALL
+USING (bucket_id = 'master-zips' AND public.is_admin())
+WITH CHECK (bucket_id = 'master-zips' AND public.is_admin());
+
+DROP POLICY IF EXISTS "Paid Owner Read Master Zips" ON storage.objects;
+CREATE POLICY "Paid Owner Read Master Zips" ON storage.objects FOR SELECT
+USING (
+    bucket_id = 'master-zips' AND (
+        public.is_admin() OR EXISTS (
+            SELECT 1 FROM public.galleries g
+            JOIN public.bookings b ON g.booking_id = b.id
+            JOIN public.customers c ON b.customer_id = c.id
+            JOIN public.invoices i ON i.booking_id = b.id
+            WHERE g.master_zip_path = storage.objects.name
+              AND c.user_id = auth.uid()
+              AND i.status = 'PAID'
+        )
+    )
+);

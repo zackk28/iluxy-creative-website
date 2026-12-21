@@ -622,7 +622,30 @@ export default function GalleryMasonryView({
       {gatedZipModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
           <div className="w-full max-w-md rounded-3xl bg-neutral-900 border border-white/10 p-7 space-y-5 shadow-2xl">
-            {gatedZipModal.locked ? (
+            {gatedZipModal.unavailable || (gatedZipModal.error && !gatedZipModal.locked) ? (
+              <>
+                <div className="w-14 h-14 rounded-2xl bg-amber-500/10 text-amber-400 flex items-center justify-center mx-auto">
+                  <AlertCircle className="w-7 h-7" />
+                </div>
+                <div className="text-center space-y-1">
+                  <h3 className="text-lg font-black text-white">
+                    {gatedZipModal.unavailable ? "Master ZIP Belum Tersedia" : "Tidak Dapat Mengakses Arsip"}
+                  </h3>
+                  <p className="text-xs text-neutral-400 leading-relaxed">
+                    {gatedZipModal.error}
+                  </p>
+                </div>
+                <div className="flex items-center justify-center pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setGatedZipModal(null)}
+                    className="w-full py-2.5 rounded-xl bg-neutral-800 text-xs font-bold text-neutral-200 hover:text-white transition-colors cursor-pointer"
+                  >
+                    Tutup
+                  </button>
+                </div>
+              </>
+            ) : gatedZipModal.locked ? (
               <>
                 <div className="w-14 h-14 rounded-2xl bg-rose-500/10 text-rose-400 flex items-center justify-center mx-auto">
                   <Lock className="w-7 h-7" />
