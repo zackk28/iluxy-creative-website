@@ -21,23 +21,37 @@ function BookingLoadingSkeleton() {
   );
 }
 
-async function BookingWizardServer() {
+async function BookingWizardServer({ searchParams }) {
   await connection();
+  const resolvedParams = await searchParams;
+  const initialPackageId =
+    typeof resolvedParams?.package === "string" ? resolvedParams.package.trim() : "";
+
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
 
   if (!user) {
-    redirect("/login?redirect=/booking");
+    const redirectTarget = initialPackageId
+      ? `/booking?package=${encodeURIComponent(initialPackageId)}`
+      : "/booking";
+    redirect(`/login?redirect=${encodeURIComponent(redirectTarget)}`);
   }
 
   const packages = await getActivePackagesForBooking();
 
-  return <BookingWizardClient packages={packages} currentUser={user} />;
+  return (
+    <BookingWizardClient
+      key={initialPackageId || "default"}
+      packages={packages}
+      currentUser={user}
+      initialPackageId={initialPackageId}
+    />
+  );
 }
 
-export default function BookingPage() {
+export default function BookingPage({ searchParams }) {
   return (
     <main className="min-h-screen bg-[#0A0A0E] text-neutral-100 pt-28 pb-32 px-4 sm:px-6 lg:px-8 relative overflow-hidden">
       {/* Background Ambient Glow */}
@@ -66,7 +80,7 @@ export default function BookingPage() {
 
         {/* Wizard Client inside Suspense boundary */}
         <Suspense fallback={<BookingLoadingSkeleton />}>
-          <BookingWizardServer />
+          <BookingWizardServer searchParams={searchParams} />
         </Suspense>
       </div>
     </main>

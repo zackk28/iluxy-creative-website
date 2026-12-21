@@ -43,21 +43,33 @@ const STEPS = [
   { id: 5, label: "Ringkasan", icon: CheckCircle2 },
 ];
 
-export default function BookingWizardClient({ packages = [], currentUser = null }) {
+function findMatchingPackage(packages, target) {
+  if (!target || !Array.isArray(packages) || packages.length === 0) return null;
+  const normalized = String(target).trim();
+  return (
+    packages.find(
+      (p) => String(p.id) === normalized || String(p.slug || "") === normalized
+    ) || null
+  );
+}
+
+export default function BookingWizardClient({
+  packages = [],
+  currentUser = null,
+  initialPackageId = "",
+}) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const preselectedPackageId = searchParams.get("package");
+  const preselectedPackageId = searchParams.get("package") || initialPackageId || "";
 
   const [currentStep, setCurrentStep] = useState(1);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
 
-  // Form State (dengan inisialisasi paket awal dari URL parameter)
+  // Form State (dengan inisialisasi paket awal dari URL parameter / server prop)
   const [selectedPackage, setSelectedPackage] = useState(() => {
-    if (preselectedPackageId && packages.length > 0) {
-      return packages.find((p) => p.id === preselectedPackageId) || packages[0] || null;
-    }
-    return packages[0] || null;
+    const matched = findMatchingPackage(packages, preselectedPackageId);
+    return matched || packages[0] || null;
   });
   const [selectedDate, setSelectedDate] = useState("");
   const [selectedSlot, setSelectedSlot] = useState(null);
@@ -262,6 +274,16 @@ export default function BookingWizardClient({ packages = [], currentUser = null 
                 <ChevronRight className="w-3.5 h-3.5" />
               </Link>
             </div>
+
+            {preselectedPackageId && selectedPackage && (
+              <div className="flex items-center gap-2 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-200">
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-amber-400" />
+                <span>
+                  Paket dari katalog otomatis terpilih:{" "}
+                  <strong className="text-white">{selectedPackage.name}</strong>. Silakan lanjut pilih jadwal atau ganti paket lain.
+                </span>
+              </div>
+            )}
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {packages.map((pkg) => {
