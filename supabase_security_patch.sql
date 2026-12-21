@@ -33,6 +33,62 @@ DROP POLICY IF EXISTS "User Self Insert" ON users;
 CREATE POLICY "User Self Insert" ON users FOR INSERT
 WITH CHECK (auth.uid() = id AND role = 'CLIENT');
 
+DROP POLICY IF EXISTS "Customer Self Access" ON customers;
+CREATE POLICY "Customer Self Access" ON customers FOR SELECT
+USING (auth.uid() = user_id OR is_admin());
+
+DROP POLICY IF EXISTS "Customer Self Insert" ON customers;
+CREATE POLICY "Customer Self Insert" ON customers FOR INSERT
+WITH CHECK (auth.uid() = user_id);
+
+-- Trigger sinkronisasi otomatis auth.users -> public.users & public.customers
+CREATE OR REPLACE FUNCTION handle_new_auth_user()
+RETURNS TRIGGER AS $$
+BEGIN
+    IF NEW.email IS NOT NULL THEN
+        INSERT INTO public.users (id, email, full_name, phone_number, role)
+        VALUES (
+            NEW.id,
+            LOWER(NEW.email),
+            COALESCE(NULLIF(TRIM(NEW.raw_user_meta_data->>'full_name'), ''), split_part(NEW.email, '@', 1)),
+            COALESCE(NULLIF(TRIM(NEW.raw_user_meta_data->>'phone_number'), ''), '-'),
+            'CLIENT'
+        )
+        ON CONFLICT DO NOTHING;
+
+        INSERT INTO public.customers (user_id, city)
+        SELECT id, 'Padang'
+        FROM public.users
+        WHERE id = NEW.id
+        ON CONFLICT (user_id) DO NOTHING;
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, auth;
+
+DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
+CREATE TRIGGER on_auth_user_created
+AFTER INSERT ON auth.users
+FOR EACH ROW EXECUTE FUNCTION handle_new_auth_user();
+
+-- Backfill akun auth.users yang belum punya baris di public.users & public.customers
+INSERT INTO public.users (id, email, full_name, phone_number, role)
+SELECT
+    au.id,
+    LOWER(au.email),
+    COALESCE(NULLIF(TRIM(au.raw_user_meta_data->>'full_name'), ''), split_part(au.email, '@', 1)),
+    COALESCE(NULLIF(TRIM(au.raw_user_meta_data->>'phone_number'), ''), '-'),
+    'CLIENT'
+FROM auth.users au
+WHERE au.email IS NOT NULL
+ON CONFLICT DO NOTHING;
+
+INSERT INTO public.customers (user_id, city)
+SELECT u.id, 'Padang'
+FROM public.users u
+WHERE u.role = 'CLIENT'
+ON CONFLICT (user_id) DO NOTHING;
+
 -- 2. [SEC-04] PERBAIKAN RLS TABEL INVOICES
 DROP POLICY IF EXISTS "Customer Insert Invoice" ON invoices;
 CREATE POLICY "Customer Insert Invoice" ON invoices FOR INSERT

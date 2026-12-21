@@ -44,15 +44,15 @@ async function InvoiceContent({ params }) {
 
 export default function InvoicePage({ params }) {
   return (
-    <main className="min-h-screen bg-[#0A0A0E] text-neutral-100 pt-28 pb-32 px-4 sm:px-6 lg:px-8 relative overflow-hidden">
+    <section className="min-h-screen bg-[#0A0A0E] text-neutral-100 pt-8 pb-24 px-4 sm:px-6 lg:px-8 relative overflow-hidden print:min-h-0 print:bg-white print:text-neutral-950 print:p-0 print:overflow-visible">
       {/* Background Ambient Glow */}
-      <div className="absolute top-1/4 left-1/2 -translate-x-1/2 w-[600px] h-[350px] bg-amber-500/5 blur-[120px] pointer-events-none rounded-full" />
+      <div className="absolute top-1/4 left-1/2 -translate-x-1/2 w-[600px] h-[350px] bg-amber-500/5 blur-[120px] pointer-events-none rounded-full print:hidden" />
 
       <div className="relative z-10">
         <Suspense fallback={<InvoiceSkeleton />}>
           <InvoiceContent params={params} />
         </Suspense>
       </div>
-    </main>
+    </section>
   );
 }

@@ -21,7 +21,7 @@ export default function RootLayout({ children }) {
         </Suspense>
 
         {/* Main Content Area */}
-        <main className="flex-1 pb-24 md:pb-12 pt-20 md:pt-24">{children}</main>
+        <main className="flex-1 pb-24 md:pb-12 pt-20 md:pt-24 print:p-0 print:m-0">{children}</main>
 
         {/* Mobile Bottom Tab Bar */}
         <Suspense fallback={null}>

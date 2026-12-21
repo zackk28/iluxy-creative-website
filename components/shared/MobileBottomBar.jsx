@@ -108,7 +108,7 @@ export default function MobileBottomBar() {
   }
 
   return (
-    <nav className="md:hidden fixed bottom-4 inset-x-4 z-50">
+    <nav className="md:hidden fixed bottom-4 inset-x-4 z-50 print:hidden">
       <div className="bg-neutral-950/90 backdrop-blur-2xl border border-white/10 rounded-3xl p-1.5 shadow-2xl shadow-black/90 flex items-center justify-around relative">
         {navItems.map((item) => {
           const isActive = isItemActive(item);

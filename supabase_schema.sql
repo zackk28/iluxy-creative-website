@@ -261,6 +261,36 @@ CREATE TRIGGER trg_prevent_role_escalation
 BEFORE UPDATE ON users
 FOR EACH ROW EXECUTE FUNCTION prevent_role_escalation();
 
+-- Trigger sinkronisasi otomatis auth.users -> public.users & public.customers
+CREATE OR REPLACE FUNCTION handle_new_auth_user()
+RETURNS TRIGGER AS $$
+BEGIN
+    IF NEW.email IS NOT NULL THEN
+        INSERT INTO public.users (id, email, full_name, phone_number, role)
+        VALUES (
+            NEW.id,
+            LOWER(NEW.email),
+            COALESCE(NULLIF(TRIM(NEW.raw_user_meta_data->>'full_name'), ''), split_part(NEW.email, '@', 1)),
+            COALESCE(NULLIF(TRIM(NEW.raw_user_meta_data->>'phone_number'), ''), '-'),
+            'CLIENT'
+        )
+        ON CONFLICT DO NOTHING;
+
+        INSERT INTO public.customers (user_id, city)
+        SELECT id, 'Padang'
+        FROM public.users
+        WHERE id = NEW.id
+        ON CONFLICT (user_id) DO NOTHING;
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, auth;
+
+DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
+CREATE TRIGGER on_auth_user_created
+AFTER INSERT ON auth.users
+FOR EACH ROW EXECUTE FUNCTION handle_new_auth_user();
+
 -- Public read for categories & active packages
 CREATE POLICY "Public Read Categories" ON package_categories FOR SELECT USING (true);
 CREATE POLICY "Public Read Active Packages" ON packages FOR SELECT USING (is_active = true);

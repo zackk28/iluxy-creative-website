@@ -143,7 +143,7 @@ export default function DesktopNavbar() {
   }
 
   return (
-    <header className="hidden md:block fixed top-6 inset-x-0 z-50 pointer-events-none">
+    <header className="hidden md:block fixed top-6 inset-x-0 z-50 pointer-events-none print:hidden">
       <div className="flex justify-center">
         <motion.nav
           initial={{ y: -30, opacity: 0 }}
