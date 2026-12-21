@@ -22,10 +22,16 @@ import {
   Search,
   Plus,
   Trash2,
+  MessageCircle,
 } from "lucide-react";
 import AnimatedButton from "@/components/ui/AnimatedButton";
 import { getPaymentProofSignedUrl, verifyPaymentStatus } from "@/lib/actions/payments";
+import { updateBookingStatusAdmin } from "@/lib/actions/booking";
 import { assignCrew, removeCrewAssignment } from "@/lib/actions/crew";
+import {
+  buildPaymentRejectedWaUrl,
+  buildPaymentVerifiedWaUrl,
+} from "@/lib/notifications/whatsapp";
 
 function formatRupiah(amount) {
   return new Intl.NumberFormat("id-ID", {
@@ -159,6 +165,19 @@ export default function AdminVerificationClient({ initialPayments = [] }) {
       else router.refresh();
     } catch (err) {
       console.error(err);
+    }
+  }
+
+  async function handleUpdateBookingStatus(bookingId, nextStatus) {
+    setLoadingActionId(`status-${bookingId}`);
+    try {
+      const res = await updateBookingStatusAdmin(bookingId, nextStatus);
+      if (res.error) alert(res.error);
+      else router.refresh();
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setLoadingActionId(null);
     }
   }
 
@@ -343,25 +362,56 @@ export default function AdminVerificationClient({ initialPayments = [] }) {
 
                 {/* Footer Action Buttons */}
                 <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => handleOpenProofPreview(p.id)}
-                    disabled={previewLoadingId === p.id}
-                    className="px-4 py-2 rounded-xl bg-neutral-800 hover:bg-neutral-700 disabled:opacity-60 text-xs font-bold text-neutral-300 hover:text-white flex items-center gap-1.5 transition-colors cursor-pointer"
-                  >
-                    {previewLoadingId === p.id ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <Eye className="w-3.5 h-3.5" />
-                    )}
-                    <span>
-                      {previewLoadingId === p.id
-                        ? "Memuat Struk..."
-                        : "Lihat Struk Bukti Transfer"}
-                    </span>
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleOpenProofPreview(p.id)}
+                      disabled={previewLoadingId === p.id}
+                      className="px-4 py-2 rounded-xl bg-neutral-800 hover:bg-neutral-700 disabled:opacity-60 text-xs font-bold text-neutral-300 hover:text-white flex items-center gap-1.5 transition-colors cursor-pointer"
+                    >
+                      {previewLoadingId === p.id ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Eye className="w-3.5 h-3.5" />
+                      )}
+                      <span>
+                        {previewLoadingId === p.id
+                          ? "Memuat Struk..."
+                          : "Lihat Struk Bukti Transfer"}
+                      </span>
+                    </button>
 
-                  {isPending && (
+                    {!isPending && (() => {
+                      const waUrl =
+                        p.payment_status === "VERIFIED"
+                          ? buildPaymentVerifiedWaUrl({
+                              phone: client?.phone_number,
+                              clientName: client?.full_name,
+                              invoiceNumber: inv?.invoice_number,
+                              bookingCode: booking?.booking_code,
+                              isPaid: inv?.status === "PAID",
+                            })
+                          : buildPaymentRejectedWaUrl({
+                              phone: client?.phone_number,
+                              clientName: client?.full_name,
+                              invoiceNumber: inv?.invoice_number,
+                              reason: p.rejection_reason,
+                            });
+                      return waUrl ? (
+                        <a
+                          href={waUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-3.5 py-2 rounded-xl bg-emerald-950/40 hover:bg-emerald-900/50 border border-emerald-500/30 text-xs font-bold text-emerald-300 flex items-center gap-1.5 transition-colors"
+                        >
+                          <MessageCircle className="w-3.5 h-3.5" />
+                          <span>Kabari WA</span>
+                        </a>
+                      ) : null;
+                    })()}
+                  </div>
+
+                  {isPending ? (
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
@@ -384,7 +434,28 @@ export default function AdminVerificationClient({ initialPayments = [] }) {
                         <span>Verifikasi Sah</span>
                       </AnimatedButton>
                     </div>
-                  )}
+                  ) : booking && booking.status !== "CANCELLED" && booking.status !== "COMPLETED" ? (
+                    <div className="flex items-center gap-2">
+                      {booking.status === "CONFIRMED" && (
+                        <button
+                          type="button"
+                          disabled={loadingActionId === `status-${booking.id}`}
+                          onClick={() => handleUpdateBookingStatus(booking.id, "IN_PROGRESS")}
+                          className="px-3.5 py-2 rounded-xl bg-sky-950/40 hover:bg-sky-900/50 border border-sky-500/30 text-xs font-bold text-sky-300 cursor-pointer"
+                        >
+                          Mulai Proses
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={loadingActionId === `status-${booking.id}`}
+                        onClick={() => handleUpdateBookingStatus(booking.id, "COMPLETED")}
+                        className="px-3.5 py-2 rounded-xl bg-emerald-950/40 hover:bg-emerald-900/50 border border-emerald-500/30 text-xs font-bold text-emerald-300 cursor-pointer"
+                      >
+                        Tandai Selesai
+                      </button>
+                    </div>
+                  ) : null}
                 </div>
               </div>
             );

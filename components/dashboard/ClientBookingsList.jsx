@@ -15,9 +15,11 @@ import {
   ChevronRight,
   Loader2,
   Trash2,
+  CalendarClock,
 } from "lucide-react";
+import { toast } from "sonner";
 import AnimatedButton from "@/components/ui/AnimatedButton";
-import { cancelBooking } from "@/lib/actions/booking";
+import { cancelBooking, rescheduleBooking } from "@/lib/actions/booking";
 
 function formatRupiah(amount) {
   return new Intl.NumberFormat("id-ID", {
@@ -34,6 +36,38 @@ export default function ClientBookingsList({ bookings = [] }) {
   const [cancellationReason, setCancellationReason] = useState("");
   const [actionError, setActionError] = useState("");
   const [actionSuccess, setActionSuccess] = useState("");
+
+  // State modal reschedule
+  const [rescheduleTarget, setRescheduleTarget] = useState(null);
+  const [newDate, setNewDate] = useState("");
+  const [newStartTime, setNewStartTime] = useState("09:00");
+  const [newEndTime, setNewEndTime] = useState("11:00");
+  const [isRescheduling, setIsRescheduling] = useState(false);
+
+  async function handleConfirmReschedule(e) {
+    e.preventDefault();
+    if (!rescheduleTarget) return;
+    setIsRescheduling(true);
+    try {
+      const res = await rescheduleBooking(
+        rescheduleTarget.id,
+        newDate,
+        newStartTime,
+        newEndTime
+      );
+      if (res?.error) {
+        toast.error(res.error);
+        return;
+      }
+      toast.success(res?.message || "Jadwal berhasil diperbarui.");
+      setRescheduleTarget(null);
+      router.refresh();
+    } catch {
+      toast.error("Gagal memproses reschedule.");
+    } finally {
+      setIsRescheduling(false);
+    }
+  }
 
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -92,6 +126,7 @@ export default function ClientBookingsList({ bookings = [] }) {
   const statusBadges = {
     PENDING_DP: { label: "Menunggu DP", color: "bg-amber-500/15 text-amber-400 border-amber-500/30" },
     CONFIRMED: { label: "Jadwal Terkonfirmasi", color: "bg-emerald-500/15 text-emerald-400 border-emerald-500/30" },
+    IN_PROGRESS: { label: "Sedang Diproses", color: "bg-sky-500/15 text-sky-300 border-sky-500/30" },
     COMPLETED: { label: "Selesai", color: "bg-neutral-800 text-neutral-300 border-white/10" },
     CANCELLED: { label: "Dibatalkan", color: "bg-rose-500/15 text-rose-400 border-rose-500/30" },
   };
@@ -174,14 +209,29 @@ export default function ClientBookingsList({ bookings = [] }) {
               )}
 
               {canCancel ? (
-                <button
-                  type="button"
-                  onClick={() => setCancelModalBooking(item)}
-                  className="px-3 py-2 rounded-xl bg-rose-950/30 hover:bg-rose-900/40 border border-rose-500/20 text-xs font-semibold text-rose-300 hover:text-rose-200 flex items-center gap-1.5 transition-colors cursor-pointer"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  <span>Batalkan (H-{diffDays})</span>
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRescheduleTarget(item);
+                      setNewDate(item.session_date || "");
+                      setNewStartTime(item.start_time?.slice(0, 5) || "09:00");
+                      setNewEndTime(item.end_time?.slice(0, 5) || "11:00");
+                    }}
+                    className="px-3 py-2 rounded-xl bg-amber-950/30 hover:bg-amber-900/40 border border-amber-500/20 text-xs font-semibold text-amber-300 hover:text-amber-200 flex items-center gap-1.5 transition-colors cursor-pointer"
+                  >
+                    <CalendarClock className="w-3.5 h-3.5" />
+                    <span>Reschedule</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCancelModalBooking(item)}
+                    className="px-3 py-2 rounded-xl bg-rose-950/30 hover:bg-rose-900/40 border border-rose-500/20 text-xs font-semibold text-rose-300 hover:text-rose-200 flex items-center gap-1.5 transition-colors cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Batalkan (H-{diffDays})</span>
+                  </button>
+                </>
               ) : item.status !== "CANCELLED" && item.status !== "COMPLETED" ? (
                 <span
                   title="Jadwal tersisa kurang dari 3 hari. Pembatalan otomatis terkunci sesuai kebijakan studio."
@@ -195,6 +245,86 @@ export default function ClientBookingsList({ bookings = [] }) {
           </div>
         );
       })}
+
+      {/* MODAL RESCHEDULE JADWAL (H-3) */}
+      {rescheduleTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
+          <form
+            onSubmit={handleConfirmReschedule}
+            className="w-full max-w-md rounded-3xl bg-neutral-900 border border-white/10 p-6 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-center gap-3">
+              <div className="p-3 rounded-2xl bg-amber-500/10 text-amber-400">
+                <CalendarClock className="w-6 h-6" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-white">Ajukan Reschedule Jadwal</h3>
+                <p className="text-xs text-neutral-400">Kode: {rescheduleTarget.booking_code}</p>
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-neutral-300">
+                  Tanggal Sesi Baru *
+                </label>
+                <input
+                  type="date"
+                  required
+                  value={newDate}
+                  onChange={(e) => setNewDate(e.target.value)}
+                  className="w-full rounded-xl border border-white/10 bg-neutral-950 px-3 py-2 text-xs text-white focus:border-amber-400 focus:outline-none"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-neutral-300">
+                    Jam Mulai *
+                  </label>
+                  <input
+                    type="time"
+                    required
+                    value={newStartTime}
+                    onChange={(e) => setNewStartTime(e.target.value)}
+                    className="w-full rounded-xl border border-white/10 bg-neutral-950 px-3 py-2 text-xs text-white focus:border-amber-400 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-neutral-300">
+                    Jam Selesai *
+                  </label>
+                  <input
+                    type="time"
+                    required
+                    value={newEndTime}
+                    onChange={(e) => setNewEndTime(e.target.value)}
+                    className="w-full rounded-xl border border-white/10 bg-neutral-950 px-3 py-2 text-xs text-white focus:border-amber-400 focus:outline-none"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setRescheduleTarget(null)}
+                className="px-4 py-2 rounded-xl bg-neutral-800 text-xs font-bold text-neutral-300 hover:text-white cursor-pointer"
+              >
+                Batal
+              </button>
+              <AnimatedButton
+                variant="primary"
+                type="submit"
+                isLoading={isRescheduling}
+                className="py-2 px-5 text-xs uppercase font-extrabold tracking-wider"
+              >
+                <span>Simpan Jadwal Baru</span>
+              </AnimatedButton>
+            </div>
+          </form>
+        </div>
+      )}
 
       {/* MODAL KONFIRMASI PEMBATALAN H-3 */}
       {cancelModalBooking && (

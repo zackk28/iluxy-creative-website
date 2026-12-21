@@ -6,8 +6,10 @@ import {
   createOrUpdateBookingGallery,
   uploadGalleryPhotosBatch,
   saveGalleryMasterZip,
+  getGalleryProofingDetails,
   deleteGalleryPhoto,
 } from "@/lib/actions/gallery";
+import { buildGalleryReadyWaUrl } from "@/lib/notifications/whatsapp";
 import { createClient } from "@/lib/supabase/client";
 import {
   UploadCloud,
@@ -26,6 +28,10 @@ import {
   Layers,
   ArrowLeft,
   FileArchive,
+  Download,
+  ListChecks,
+  MessageCircle,
+  X,
 } from "lucide-react";
 
 export default function AdminGalleryManagerClient({ 
@@ -56,6 +62,64 @@ export default function AdminGalleryManagerClient({
 
   // Copy PIN/Link feedback
   const [copiedId, setCopiedId] = useState(null);
+
+  // Proofing viewer modal state
+  const [proofingGallery, setProofingGallery] = useState(null);
+  const [proofingItems, setProofingItems] = useState([]);
+  const [isLoadingProofing, setIsLoadingProofing] = useState(false);
+
+  const handleOpenProofingViewer = async (gal) => {
+    setProofingGallery(gal);
+    setProofingItems([]);
+    setIsLoadingProofing(true);
+    try {
+      const res = await getGalleryProofingDetails(gal.id);
+      if (res?.error) {
+        alert(res.error);
+        setProofingGallery(null);
+        return;
+      }
+      setProofingItems(res.items || []);
+    } catch {
+      alert("Gagal memuat daftar kurasi foto.");
+      setProofingGallery(null);
+    } finally {
+      setIsLoadingProofing(false);
+    }
+  };
+
+  const handleCopyProofingList = () => {
+    const lines = proofingItems.map(
+      (item, idx) =>
+        `${idx + 1}. ${item.media_assets?.file_name || "foto"}${
+          item.customer_notes ? ` — Catatan: ${item.customer_notes}` : ""
+        }`
+    );
+    navigator.clipboard.writeText(lines.join("\n"));
+    alert("Daftar file pilihan klien berhasil disalin.");
+  };
+
+  const handleExportProofingCsv = () => {
+    const header = ["No", "Nama File", "Catatan Retouch", "Waktu Dipilih"];
+    const rows = proofingItems.map((item, idx) => [
+      idx + 1,
+      item.media_assets?.file_name || "",
+      item.customer_notes || "",
+      item.selected_at ? new Date(item.selected_at).toLocaleString("id-ID") : "",
+    ]);
+    const csv = [header, ...rows]
+      .map((cols) =>
+        cols.map((val) => `"${String(val).replace(/"/g, '""')}"`).join(",")
+      )
+      .join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `proofing-${proofingGallery?.access_slug || "galeri"}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   const handleCopyLink = (slug, pin, id) => {
     const origin = typeof window !== "undefined" ? window.location.origin : "";
@@ -550,6 +614,44 @@ export default function AdminGalleryManagerClient({
                         </Link>
                       </div>
 
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleOpenProofingViewer(gal)}
+                          className="px-3 py-2 rounded-xl bg-emerald-950/40 hover:bg-emerald-900/50 border border-emerald-500/20 text-xs font-semibold text-emerald-300 flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                        >
+                          <ListChecks className="w-3.5 h-3.5" />
+                          <span>Hasil Kurasi</span>
+                        </button>
+
+                        {(() => {
+                          const waUrl = buildGalleryReadyWaUrl({
+                            phone: gal.bookings?.customers?.users?.phone_number,
+                            clientName: gal.bookings?.customers?.users?.full_name,
+                            galleryTitle: gal.title,
+                            slug: gal.access_slug,
+                            pin: gal.access_pin_hash,
+                            origin:
+                              typeof window !== "undefined" ? window.location.origin : "",
+                          });
+                          return waUrl ? (
+                            <a
+                              href={waUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="px-3 py-2 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-xs font-semibold text-emerald-400 flex items-center justify-center gap-1.5 transition-colors"
+                            >
+                              <MessageCircle className="w-3.5 h-3.5" />
+                              <span>Kirim WA</span>
+                            </a>
+                          ) : (
+                            <span className="px-3 py-2 rounded-xl bg-neutral-900 text-xs text-neutral-500 flex items-center justify-center">
+                              No. WA Kosong
+                            </span>
+                          );
+                        })()}
+                      </div>
+
                       <button
                         onClick={() => {
                           setSelectedGallery(gal);
@@ -869,6 +971,86 @@ export default function AdminGalleryManagerClient({
             <p className="text-[11px] text-neutral-500">
               * Catatan: batas ukuran unggahan standar pada Supabase Free tier adalah 50 MB per file. Untuk album besar, kompres arsip terlebih dahulu atau tingkatkan batas di pengaturan Storage Supabase.
             </p>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL HASIL KURASI PROOFING & EXPORT CSV */}
+      {proofingGallery && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md"
+          onClick={() => setProofingGallery(null)}
+        >
+          <div
+            className="w-full max-w-2xl max-h-[85vh] overflow-y-auto rounded-3xl bg-neutral-900 border border-white/10 p-6 space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-white/10 pb-3">
+              <div>
+                <h3 className="text-base font-bold text-white">
+                  Hasil Kurasi Foto: {proofingGallery.title}
+                </h3>
+                <p className="text-xs text-neutral-400">
+                  Total terpilih: {proofingItems.length} / {proofingGallery.max_selection_quota} foto
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setProofingGallery(null)}
+                className="p-1.5 rounded-lg bg-neutral-800 text-neutral-400 hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {isLoadingProofing ? (
+              <p className="py-8 text-center text-xs text-neutral-400">Memuat daftar kurasi...</p>
+            ) : proofingItems.length === 0 ? (
+              <p className="py-8 text-center text-xs text-neutral-500">
+                Belum ada foto yang dipilih oleh klien pada galeri ini.
+              </p>
+            ) : (
+              <>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={handleCopyProofingList}
+                    className="px-3.5 py-2 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-xs font-bold text-neutral-200 flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                    <span>Salin Daftar File</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleExportProofingCsv}
+                    className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-xs font-bold text-neutral-950 flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Export CSV</span>
+                  </button>
+                </div>
+
+                <div className="divide-y divide-white/5 rounded-2xl border border-white/10 bg-neutral-950/60">
+                  {proofingItems.map((item, idx) => (
+                    <div key={item.id} className="flex items-start justify-between gap-3 p-3 text-xs">
+                      <div className="min-w-0">
+                        <p className="font-mono font-semibold text-amber-300 truncate">
+                          {idx + 1}. {item.media_assets?.file_name || "foto"}
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-neutral-400">
+                          {item.customer_notes ? `Retouch: ${item.customer_notes}` : "Tanpa catatan khusus"}
+                        </p>
+                      </div>
+                      <span className="shrink-0 text-[10px] text-neutral-500">
+                        {item.selected_at
+                          ? new Date(item.selected_at).toLocaleDateString("id-ID")
+                          : ""}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
           </div>
         </div>
       )}

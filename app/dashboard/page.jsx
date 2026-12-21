@@ -8,6 +8,7 @@ import LogoutButton from "@/components/shared/LogoutButton";
 import { getUserBookings } from "@/lib/actions/booking";
 import ClientBookingsList from "@/components/dashboard/ClientBookingsList";
 import CustomerAvatarUpload from "@/components/dashboard/CustomerAvatarUpload";
+import ClientProfileEditModal from "@/components/dashboard/ClientProfileEditModal";
 import { 
   User, 
   Calendar, 
@@ -39,14 +40,22 @@ async function DashboardContent() {
     redirect("/admin/dashboard");
   }
 
-  const [{ data: customer }, bookings] = await Promise.all([
+  const [{ data: dbUser }, { data: customer }, bookings] = await Promise.all([
+    supabase
+      .from("users")
+      .select("full_name, phone_number")
+      .eq("id", user.id)
+      .maybeSingle(),
     supabase
       .from("customers")
-      .select("avatar_url")
+      .select("avatar_url, address, city, instagram_handle")
       .eq("user_id", user.id)
       .maybeSingle(),
     getUserBookings(),
   ]);
+
+  const resolvedFullName = dbUser?.full_name || fullName;
+  const resolvedPhone = dbUser?.phone_number || phoneNumber;
 
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8 md:py-12">
@@ -58,7 +67,7 @@ async function DashboardContent() {
           <div className="flex items-center gap-4">
             <CustomerAvatarUpload
               currentAvatarUrl={customer?.avatar_url || user.user_metadata?.avatar_url}
-              fullName={fullName}
+              fullName={resolvedFullName}
             />
             <div>
               <div className="flex items-center gap-2 mb-1">
@@ -71,16 +80,27 @@ async function DashboardContent() {
                 </span>
               </div>
               <h1 className="text-xl sm:text-2xl font-bold text-white">
-                Halo, {fullName}!
+                Halo, {resolvedFullName}!
               </h1>
               <p className="text-xs text-neutral-400 mt-0.5">
-                {email} • WhatsApp: {phoneNumber}
+                {email} • WhatsApp: {resolvedPhone}
               </p>
             </div>
           </div>
 
-          {/* Logout Action */}
-          <LogoutButton label="Keluar Sesi" />
+          {/* Profile & Logout Actions */}
+          <div className="flex flex-wrap items-center gap-2">
+            <ClientProfileEditModal
+              profile={{
+                fullName: resolvedFullName,
+                phoneNumber: resolvedPhone,
+                city: customer?.city || "Padang",
+                address: customer?.address || "",
+                instagramHandle: customer?.instagram_handle || "",
+              }}
+            />
+            <LogoutButton label="Keluar Sesi" />
+          </div>
         </div>
       </div>
 
