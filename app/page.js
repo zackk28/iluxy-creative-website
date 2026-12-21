@@ -75,15 +75,6 @@ const featuredPackages = [
 
 export default function HomePage() {
   const [showSkeletonDemo, setShowSkeletonDemo] = useState(false);
-  const [buttonLoadingDemo, setButtonLoadingDemo] = useState(false);
-
-  const handleSimulateBooking = () => {
-    setButtonLoadingDemo(true);
-    setTimeout(() => {
-      setButtonLoadingDemo(false);
-      alert("Simulasi checkout berhasil! Tombol bertransisi mulus tanpa double-submit.");
-    }, 1800);
-  };
 
   return (
     <div className="relative overflow-hidden">
@@ -341,29 +332,7 @@ export default function HomePage() {
         )}
       </section>
 
-      {/* 4. INTERACTIVE MICRO-INTERACTIONS TEST SECTION */}
-      <motion.section
-        initial={{ opacity: 0, y: 24 }}
-        whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true, amount: 0.2 }}
-        transition={{ duration: 0.5 }}
-        className="max-w-4xl mx-auto px-4 sm:px-6 py-12 mb-16 rounded-3xl bg-neutral-900/50 border border-white/10 text-center"
-      >
-        <h3 className="text-xl font-bold text-white mb-2">Simulasi Keamanan & Anti Double-Submit</h3>
-        <p className="text-xs text-neutral-400 max-w-lg mx-auto mb-6">
-          Uji coba komponen tombol micro-interaction dengan proteksi klik ganda saat proses komunikasi transaksi.
-        </p>
-        <AnimatedButton
-          variant="primary"
-          isLoading={buttonLoadingDemo}
-          onClick={handleSimulateBooking}
-          className="px-6 py-3"
-        >
-          <span>Klik Uji Coba Tombol Async (Simulasi DP)</span>
-        </AnimatedButton>
-      </motion.section>
-
-      {/* 5. FOOTER */}
+      {/* 4. FOOTER */}
       <footer className="border-t border-white/5 py-8 text-center text-xs text-neutral-500">
         <p>© 2026 Iluxy Creative Padang — Sistem Informasi Booking & Private Gallery</p>
         <p className="mt-1">D4 Teknologi Rekayasa Perangkat Lunak | Politeknik Negeri Padang</p>

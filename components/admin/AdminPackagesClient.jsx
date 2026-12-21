@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 import { 
   Plus, 
   Edit3, 
@@ -85,12 +86,13 @@ export default function AdminPackagesClient({ initialPackages = [], categories =
     try {
       const res = await togglePackageStatus(pkg.id, nextStatus);
       if (res?.error) {
-        alert(res.error);
+        toast.error(res.error);
       } else {
+        toast.success("Status paket diperbarui.");
         router.refresh();
       }
     } catch {
-      alert("Gagal mengubah status paket.");
+      toast.error("Gagal mengubah status paket.");
     }
   };
 
@@ -102,12 +104,13 @@ export default function AdminPackagesClient({ initialPackages = [], categories =
     try {
       const res = await deletePackage(pkg.id);
       if (res?.error) {
-        alert(res.error);
+        toast.error(res.error);
       } else {
+        toast.success(`Paket "${pkg.name}" berhasil dihapus.`);
         router.refresh();
       }
     } catch {
-      alert("Gagal menghapus paket.");
+      toast.error("Gagal menghapus paket.");
     }
   };
 

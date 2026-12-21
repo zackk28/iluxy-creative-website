@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 import {
   CheckCircle2,
   XCircle,
@@ -79,13 +80,13 @@ export default function AdminVerificationClient({ initialPayments = [] }) {
     try {
       const res = await getPaymentProofSignedUrl(paymentId);
       if (res?.error || !res?.url) {
-        alert(res?.error || "Gagal memuat bukti transfer.");
+        toast.error(res?.error || "Gagal memuat bukti transfer.");
         return;
       }
       setPreviewImage(res.url);
     } catch (err) {
       console.error(err);
-      alert("Gagal memuat pratinjau bukti transfer.");
+      toast.error("Gagal memuat pratinjau bukti transfer.");
     } finally {
       setPreviewLoadingId(null);
     }
@@ -98,8 +99,9 @@ export default function AdminVerificationClient({ initialPayments = [] }) {
     try {
       const res = await verifyPaymentStatus(paymentId, "VERIFY");
       if (res.error) {
-        alert(res.error);
+        toast.error(res.error);
       } else {
+        toast.success(res.message);
         setActionMessage(res.message);
         router.refresh();
       }
@@ -118,8 +120,9 @@ export default function AdminVerificationClient({ initialPayments = [] }) {
     try {
       const res = await verifyPaymentStatus(paymentId, "REJECT", reason);
       if (res.error) {
-        alert(res.error);
+        toast.error(res.error);
       } else {
+        toast.success(res.message || "Pembayaran telah ditolak.");
         router.refresh();
       }
     } catch (err) {
@@ -143,8 +146,9 @@ export default function AdminVerificationClient({ initialPayments = [] }) {
 
       const res = await assignCrew(formData);
       if (res.error) {
-        alert(res.error);
+        toast.error(res.error);
       } else {
+        toast.success(res.message || "Kru berhasil ditugaskan.");
         setCrewName("");
         setContactNumber("");
         setCrewModalBooking(null);
@@ -161,8 +165,11 @@ export default function AdminVerificationClient({ initialPayments = [] }) {
     if (!confirm("Hapus penugasan kru ini dari jadwal?")) return;
     try {
       const res = await removeCrewAssignment(assignmentId);
-      if (res.error) alert(res.error);
-      else router.refresh();
+      if (res.error) toast.error(res.error);
+      else {
+        toast.success("Penugasan kru dihapus.");
+        router.refresh();
+      }
     } catch (err) {
       console.error(err);
     }
@@ -172,8 +179,11 @@ export default function AdminVerificationClient({ initialPayments = [] }) {
     setLoadingActionId(`status-${bookingId}`);
     try {
       const res = await updateBookingStatusAdmin(bookingId, nextStatus);
-      if (res.error) alert(res.error);
-      else router.refresh();
+      if (res.error) toast.error(res.error);
+      else {
+        toast.success(res.message);
+        router.refresh();
+      }
     } catch (err) {
       console.error(err);
     } finally {

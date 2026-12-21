@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
+import { toast } from "sonner";
 import {
   Camera,
   CheckCircle2,
@@ -160,7 +161,7 @@ export default function GalleryMasonryView({
   // Finalisasi Kurasi Album
   async function handleFinalizeProofing() {
     if (selectedCount === 0) {
-      alert("Pilih minimal 1 foto untuk album sebelum finalisasi.");
+      toast.error("Pilih minimal 1 foto untuk album sebelum finalisasi.");
       return;
     }
 
@@ -194,7 +195,7 @@ export default function GalleryMasonryView({
       setGatedZipModal(res);
     } catch (err) {
       console.error(err);
-      alert("Gagal memverifikasi status pelunasan master ZIP.");
+      toast.error("Gagal memverifikasi status pelunasan master ZIP.");
     } finally {
       setIsGeneratingZip(false);
     }

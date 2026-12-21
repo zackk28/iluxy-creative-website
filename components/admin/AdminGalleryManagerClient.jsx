@@ -2,6 +2,7 @@
 
 import React, { useState, useRef } from "react";
 import Link from "next/link";
+import { toast } from "sonner";
 import {
   createOrUpdateBookingGallery,
   uploadGalleryPhotosBatch,
@@ -75,13 +76,13 @@ export default function AdminGalleryManagerClient({
     try {
       const res = await getGalleryProofingDetails(gal.id);
       if (res?.error) {
-        alert(res.error);
+        toast.error(res.error);
         setProofingGallery(null);
         return;
       }
       setProofingItems(res.items || []);
     } catch {
-      alert("Gagal memuat daftar kurasi foto.");
+      toast.error("Gagal memuat daftar kurasi foto.");
       setProofingGallery(null);
     } finally {
       setIsLoadingProofing(false);
@@ -96,7 +97,7 @@ export default function AdminGalleryManagerClient({
         }`
     );
     navigator.clipboard.writeText(lines.join("\n"));
-    alert("Daftar file pilihan klien berhasil disalin.");
+    toast.success("Daftar file pilihan klien berhasil disalin.");
   };
 
   const handleExportProofingCsv = () => {
@@ -243,22 +244,22 @@ export default function AdminGalleryManagerClient({
 
   const handleStartMassUpload = async () => {
     if (!selectedGallery) {
-      alert("Silakan pilih galeri sesi terlebih dahulu.");
+      toast.error("Silakan pilih galeri sesi terlebih dahulu.");
       return;
     }
     if (uploadFiles.length === 0) {
-      alert("Pilih minimal satu foto untuk diunggah.");
+      toast.error("Pilih minimal satu foto untuk diunggah.");
       return;
     }
 
     const allowedTypes = new Set(["image/jpeg", "image/png", "image/webp"]);
     for (const file of uploadFiles) {
       if (!allowedTypes.has(file.type)) {
-        alert(`Format berkas "${file.name}" tidak didukung (hanya JPG, PNG, WebP).`);
+        toast.error(`Format berkas "${file.name}" tidak didukung (hanya JPG, PNG, WebP).`);
         return;
       }
       if (file.size > 15 * 1024 * 1024) {
-        alert(`Ukuran "${file.name}" melebihi batas maksimal 15 MB per foto.`);
+        toast.error(`Ukuran "${file.name}" melebihi batas maksimal 15 MB per foto.`);
         return;
       }
     }
@@ -337,14 +338,14 @@ export default function AdminGalleryManagerClient({
       const res = await uploadGalleryPhotosBatch(selectedGallery.id, processedMetadata);
 
       if (res.error) {
-        alert("Gagal menyimpan metadata foto: " + res.error);
+        toast.error("Gagal menyimpan metadata foto: " + res.error);
         setIsWatermarking(false);
         return;
       }
 
       setUploadProgress(100);
       setUploadStatusText("Selesai! Galeri berhasil dipublikasikan.");
-      alert(`Sukses! ${processedMetadata.length} foto berhasil diunggah ke Storage (watermark & original terpisah).`);
+      toast.success(`Sukses! ${processedMetadata.length} foto berhasil diunggah ke Storage.`);
 
       setUploadFiles([]);
       if (fileInputRef.current) fileInputRef.current.value = "";
@@ -352,7 +353,7 @@ export default function AdminGalleryManagerClient({
       window.location.reload();
     } catch (err) {
       console.error(err);
-      alert(err?.message || "Terjadi kesalahan saat memproses dan mengunggah foto.");
+      toast.error(err?.message || "Terjadi kesalahan saat memproses dan mengunggah foto.");
     } finally {
       setIsWatermarking(false);
     }
@@ -360,15 +361,15 @@ export default function AdminGalleryManagerClient({
 
   const handleUploadMasterZip = async () => {
     if (!selectedGallery) {
-      alert("Silakan pilih galeri sesi terlebih dahulu.");
+      toast.error("Silakan pilih galeri sesi terlebih dahulu.");
       return;
     }
     if (!masterZipFile) {
-      alert("Pilih file arsip .zip terlebih dahulu.");
+      toast.error("Pilih file arsip .zip terlebih dahulu.");
       return;
     }
     if (!masterZipFile.name.toLowerCase().endsWith(".zip")) {
-      alert("Format arsip wajib berupa file .zip.");
+      toast.error("Format arsip wajib berupa file .zip.");
       return;
     }
 
@@ -395,7 +396,7 @@ export default function AdminGalleryManagerClient({
       const res = await saveGalleryMasterZip(selectedGallery.id, zipPath);
       if (res?.error) {
         await supabase.storage.from("master-zips").remove([zipPath]);
-        alert(res.error);
+        toast.error(res.error);
         return;
       }
 
@@ -410,10 +411,10 @@ export default function AdminGalleryManagerClient({
       setMasterZipFile(null);
       if (zipInputRef.current) zipInputRef.current.value = "";
       setZipStatusText("");
-      alert(res.message);
+      toast.success(res.message);
     } catch (err) {
       console.error(err);
-      alert(err?.message || "Gagal mengunggah arsip Master ZIP.");
+      toast.error(err?.message || "Gagal mengunggah arsip Master ZIP.");
       setZipStatusText("");
     } finally {
       setIsUploadingZip(false);
@@ -579,7 +580,11 @@ export default function AdminGalleryManagerClient({
                         </div>
                         <div className="flex items-center justify-between">
                           <span className="text-neutral-400">PIN 6-Digit:</span>
-                          <span className="font-mono font-black text-white tracking-widest">{gal.access_pin_hash}</span>
+                          <span className="font-mono font-black text-white tracking-widest">
+                            {String(gal.access_pin_hash || "").startsWith("scrypt:")
+                              ? "Terenkripsi (scrypt)"
+                              : gal.access_pin_hash}
+                          </span>
                         </div>
                       </div>
                     </div>
@@ -706,7 +711,7 @@ export default function AdminGalleryManagerClient({
                 return;
               }
 
-              alert("Galeri sukses dibuat! Anda kini dapat mengunggah foto.");
+              toast.success("Galeri sukses dibuat! Anda kini dapat mengunggah foto.");
               setIsSubmitting(false);
               window.location.reload();
             }}
