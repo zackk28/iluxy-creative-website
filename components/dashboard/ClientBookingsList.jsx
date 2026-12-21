@@ -19,7 +19,11 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import AnimatedButton from "@/components/ui/AnimatedButton";
-import { cancelBooking, rescheduleBooking } from "@/lib/actions/booking";
+import {
+  cancelBooking,
+  getBookedSlotsForDate,
+  rescheduleBooking,
+} from "@/lib/actions/booking";
 
 function formatRupiah(amount) {
   return new Intl.NumberFormat("id-ID", {
@@ -28,6 +32,14 @@ function formatRupiah(amount) {
     maximumFractionDigits: 0,
   }).format(amount || 0);
 }
+
+const RESCHEDULE_SLOTS = [
+  { id: "slot-1", label: "Sesi Pagi", start: "09:00", end: "11:00", display: "09:00 - 11:00 WIB" },
+  { id: "slot-2", label: "Sesi Siang 1", start: "11:00", end: "13:00", display: "11:00 - 13:00 WIB" },
+  { id: "slot-3", label: "Sesi Siang 2", start: "14:00", end: "16:00", display: "14:00 - 16:00 WIB" },
+  { id: "slot-4", label: "Sesi Sore", start: "16:00", end: "18:00", display: "16:00 - 18:00 WIB" },
+  { id: "slot-5", label: "Sesi Malam", start: "19:30", end: "21:30", display: "19:30 - 21:30 WIB" },
+];
 
 export default function ClientBookingsList({ bookings = [] }) {
   const router = useRouter();
@@ -40,20 +52,63 @@ export default function ClientBookingsList({ bookings = [] }) {
   // State modal reschedule
   const [rescheduleTarget, setRescheduleTarget] = useState(null);
   const [newDate, setNewDate] = useState("");
-  const [newStartTime, setNewStartTime] = useState("09:00");
-  const [newEndTime, setNewEndTime] = useState("11:00");
+  const [selectedSlot, setSelectedSlot] = useState(RESCHEDULE_SLOTS[0]);
   const [isRescheduling, setIsRescheduling] = useState(false);
+  const [bookedSlots, setBookedSlots] = useState([]);
+  const [isLoadingSlots, setIsLoadingSlots] = useState(false);
+
+  async function loadSlotsForDate(dateStr) {
+    if (!dateStr) {
+      setBookedSlots([]);
+      return;
+    }
+    setIsLoadingSlots(true);
+    try {
+      const rows = await getBookedSlotsForDate(dateStr);
+      setBookedSlots(Array.isArray(rows) ? rows : []);
+    } catch {
+      setBookedSlots([]);
+    } finally {
+      setIsLoadingSlots(false);
+    }
+  }
+
+  function getSlotState(slot) {
+    const slotStart = `${slot.start}:00`;
+    const slotEnd = `${slot.end}:00`;
+    const isCurrentOwnSlot =
+      rescheduleTarget &&
+      newDate === rescheduleTarget.session_date &&
+      rescheduleTarget.start_time?.slice(0, 5) === slot.start;
+
+    if (isCurrentOwnSlot) return "current";
+
+    const conflict = bookedSlots.some((b) => {
+      if (b.id && rescheduleTarget?.id && b.id === rescheduleTarget.id) return false;
+      const bStart = String(b.start_time || "");
+      const bEnd = String(b.end_time || "");
+      return slotStart < bEnd && slotEnd > bStart;
+    });
+
+    return conflict ? "booked" : "available";
+  }
+
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const minRescheduleDate = `${tomorrow.getFullYear()}-${String(
+    tomorrow.getMonth() + 1
+  ).padStart(2, "0")}-${String(tomorrow.getDate()).padStart(2, "0")}`;
 
   async function handleConfirmReschedule(e) {
     e.preventDefault();
-    if (!rescheduleTarget) return;
+    if (!rescheduleTarget || !newDate || !selectedSlot) return;
     setIsRescheduling(true);
     try {
       const res = await rescheduleBooking(
         rescheduleTarget.id,
         newDate,
-        newStartTime,
-        newEndTime
+        selectedSlot.start,
+        selectedSlot.end
       );
       if (res?.error) {
         toast.error(res.error);
@@ -213,10 +268,15 @@ export default function ClientBookingsList({ bookings = [] }) {
                   <button
                     type="button"
                     onClick={() => {
+                      const currentStart = item.start_time?.slice(0, 5) || "09:00";
+                      const matchedSlot =
+                        RESCHEDULE_SLOTS.find((s) => s.start === currentStart) ||
+                        RESCHEDULE_SLOTS[0];
+                      const initialDate = item.session_date || minRescheduleDate;
                       setRescheduleTarget(item);
-                      setNewDate(item.session_date || "");
-                      setNewStartTime(item.start_time?.slice(0, 5) || "09:00");
-                      setNewEndTime(item.end_time?.slice(0, 5) || "11:00");
+                      setNewDate(initialDate);
+                      setSelectedSlot(matchedSlot);
+                      loadSlotsForDate(initialDate);
                     }}
                     className="px-3 py-2 rounded-xl bg-amber-950/30 hover:bg-amber-900/40 border border-amber-500/20 text-xs font-semibold text-amber-300 hover:text-amber-200 flex items-center gap-1.5 transition-colors cursor-pointer"
                   >
@@ -246,70 +306,122 @@ export default function ClientBookingsList({ bookings = [] }) {
         );
       })}
 
-      {/* MODAL RESCHEDULE JADWAL (H-3) */}
+      {/* MODAL RESCHEDULE JADWAL (SIMPEL: TANGGAL + 1 KLIK SLOT) */}
       {rescheduleTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md"
+          onClick={() => setRescheduleTarget(null)}
+        >
           <form
             onSubmit={handleConfirmReschedule}
-            className="w-full max-w-md rounded-3xl bg-neutral-900 border border-white/10 p-6 space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-3xl bg-neutral-900 border border-white/10 p-5 sm:p-6 space-y-4 shadow-2xl"
           >
             <div className="flex items-center gap-3">
-              <div className="p-3 rounded-2xl bg-amber-500/10 text-amber-400">
-                <CalendarClock className="w-6 h-6" />
+              <div className="p-2.5 rounded-xl bg-amber-500/10 text-amber-400">
+                <CalendarClock className="w-5 h-5" />
               </div>
-              <div>
-                <h3 className="text-base font-bold text-white">Ajukan Reschedule Jadwal</h3>
-                <p className="text-xs text-neutral-400">Kode: {rescheduleTarget.booking_code}</p>
+              <div className="min-w-0">
+                <h3 className="text-base font-bold text-white">Ubah Jadwal</h3>
+                <p className="text-[11px] text-neutral-400 truncate">
+                  {rescheduleTarget.booking_code} •{" "}
+                  {new Date(rescheduleTarget.session_date).toLocaleDateString("id-ID", {
+                    day: "numeric",
+                    month: "short",
+                    year: "numeric",
+                  })}{" "}
+                  ({rescheduleTarget.start_time?.slice(0, 5)} WIB)
+                </p>
               </div>
             </div>
 
-            <div className="space-y-3">
+            <div className="space-y-3.5">
               <div>
-                <label className="mb-1 block text-xs font-semibold text-neutral-300">
-                  Tanggal Sesi Baru *
+                <label className="mb-1.5 block text-xs font-semibold text-neutral-300">
+                  Pilih Tanggal Baru
                 </label>
                 <input
                   type="date"
                   required
+                  min={minRescheduleDate}
                   value={newDate}
-                  onChange={(e) => setNewDate(e.target.value)}
-                  className="w-full rounded-xl border border-white/10 bg-neutral-950 px-3 py-2 text-xs text-white focus:border-amber-400 focus:outline-none"
+                  onChange={(e) => {
+                    const nextDate = e.target.value;
+                    setNewDate(nextDate);
+                    loadSlotsForDate(nextDate);
+                  }}
+                  className="w-full rounded-xl border border-white/10 bg-neutral-950 px-3.5 py-2.5 text-xs text-white [color-scheme:dark] focus:border-amber-400 focus:outline-none"
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-neutral-300">
-                    Jam Mulai *
+              <div>
+                <div className="mb-1.5 flex items-center justify-between">
+                  <label className="flex items-center gap-1.5 text-xs font-semibold text-neutral-300">
+                    <Clock className="w-3.5 h-3.5 text-amber-400" />
+                    <span>Pilih Slot Waktu Studio</span>
                   </label>
-                  <input
-                    type="time"
-                    required
-                    value={newStartTime}
-                    onChange={(e) => setNewStartTime(e.target.value)}
-                    className="w-full rounded-xl border border-white/10 bg-neutral-950 px-3 py-2 text-xs text-white focus:border-amber-400 focus:outline-none"
-                  />
+                  {isLoadingSlots && (
+                    <span className="flex items-center gap-1 text-[10px] text-neutral-400">
+                      <Loader2 className="w-3 h-3 animate-spin text-amber-400" />
+                      Cek jadwal...
+                    </span>
+                  )}
                 </div>
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-neutral-300">
-                    Jam Selesai *
-                  </label>
-                  <input
-                    type="time"
-                    required
-                    value={newEndTime}
-                    onChange={(e) => setNewEndTime(e.target.value)}
-                    className="w-full rounded-xl border border-white/10 bg-neutral-950 px-3 py-2 text-xs text-white focus:border-amber-400 focus:outline-none"
-                  />
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {RESCHEDULE_SLOTS.map((slot) => {
+                    const state = getSlotState(slot);
+                    const isBooked = state === "booked";
+                    const isCurrent = state === "current";
+                    const isActive = selectedSlot?.id === slot.id && !isBooked;
+                    return (
+                      <button
+                        key={slot.id}
+                        type="button"
+                        disabled={isBooked}
+                        onClick={() => setSelectedSlot(slot)}
+                        className={`rounded-xl border px-3 py-2.5 text-left transition-all ${
+                          isBooked
+                            ? "border-rose-500/25 bg-rose-950/20 text-neutral-500 cursor-not-allowed opacity-70"
+                            : isActive
+                            ? "border-amber-400 bg-amber-500/15 text-white cursor-pointer shadow-sm shadow-amber-500/10"
+                            : "border-white/10 bg-neutral-950/70 text-neutral-300 hover:border-amber-500/40 cursor-pointer"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400">
+                            {slot.label}
+                          </span>
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[9px] font-bold ${
+                              isBooked
+                                ? "bg-rose-500/15 text-rose-300 border border-rose-500/30"
+                                : isCurrent
+                                ? "bg-amber-500/15 text-amber-300 border border-amber-500/30"
+                                : "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
+                            }`}
+                          >
+                            {isBooked ? "Terpesan" : isCurrent ? "Jadwal Anda" : "Tersedia"}
+                          </span>
+                        </div>
+                        <div className="mt-1 font-mono text-xs font-bold">
+                          {slot.display}
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
+                <p className="mt-2 text-[10px] italic text-neutral-500">
+                  *Slot merah telah dipesan klien lain dan terkunci otomatis oleh sistem anti-bentrok.
+                </p>
               </div>
             </div>
 
-            <div className="flex items-center justify-end gap-2 pt-2">
+            <div className="flex items-center justify-end gap-2 pt-1">
               <button
                 type="button"
                 onClick={() => setRescheduleTarget(null)}
-                className="px-4 py-2 rounded-xl bg-neutral-800 text-xs font-bold text-neutral-300 hover:text-white cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-neutral-800 text-xs font-semibold text-neutral-300 hover:text-white cursor-pointer"
               >
                 Batal
               </button>
@@ -317,9 +429,16 @@ export default function ClientBookingsList({ bookings = [] }) {
                 variant="primary"
                 type="submit"
                 isLoading={isRescheduling}
-                className="py-2 px-5 text-xs uppercase font-extrabold tracking-wider"
+                disabled={
+                  isRescheduling ||
+                  isLoadingSlots ||
+                  !newDate ||
+                  !selectedSlot ||
+                  getSlotState(selectedSlot) === "booked"
+                }
+                className="py-2 px-5 text-xs font-bold"
               >
-                <span>Simpan Jadwal Baru</span>
+                <span>Simpan</span>
               </AnimatedButton>
             </div>
           </form>

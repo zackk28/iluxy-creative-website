@@ -38,6 +38,20 @@ body {
   background: #f59e0b;
 }
 
+/* Amber / yellow native date & time picker icons */
+input[type="date"]::-webkit-calendar-picker-indicator,
+input[type="time"]::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+  opacity: 0.9;
+  filter: brightness(0) saturate(100%) invert(69%) sepia(87%) saturate(1042%) hue-rotate(356deg) brightness(99%) contrast(96%);
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+input[type="date"]::-webkit-calendar-picker-indicator:hover,
+input[type="time"]::-webkit-calendar-picker-indicator:hover {
+  opacity: 1;
+  transform: scale(1.08);
+}
+
 /* Safe area padding for mobile iPhone / Android bar */
 .pb-safe {
   padding-bottom: env(safe-area-inset-bottom, 1.5rem);
