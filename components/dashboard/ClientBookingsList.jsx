@@ -68,10 +68,16 @@ export default function ClientBookingsList({ bookings = [] }) {
     }
     setIsLoadingSlots(true);
     try {
-      const rows = await getBookedSlotsForDate(dateStr);
-      setBookedSlots(Array.isArray(rows) ? rows : []);
+      const result = await getBookedSlotsForDate(dateStr);
+      if (result?.error) {
+        setBookedSlots([]);
+        toast.error(result.error);
+        return;
+      }
+      setBookedSlots(Array.isArray(result?.slots) ? result.slots : []);
     } catch {
       setBookedSlots([]);
+      toast.error("Gagal memuat ketersediaan slot. Coba pilih tanggal lain.");
     } finally {
       setIsLoadingSlots(false);
     }

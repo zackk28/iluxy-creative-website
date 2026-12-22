@@ -46,6 +46,8 @@ export default function BookingCalendar({
 
   const [bookedSlots, setBookedSlots] = useState([]);
   const [isLoadingSlots, setIsLoadingSlots] = useState(false);
+  const [slotsError, setSlotsError] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
 
   // Ambil daftar slot yang sudah terpesan saat selectedDate berubah
   useEffect(() => {
@@ -54,17 +56,29 @@ export default function BookingCalendar({
     async function fetchBooked() {
       if (!selectedDate) {
         setBookedSlots([]);
+        setSlotsError("");
         return;
       }
 
       setIsLoadingSlots(true);
+      setSlotsError("");
+      setBookedSlots([]);
       try {
-        const slots = await getBookedSlotsForDate(selectedDate);
-        if (isMounted) {
-          setBookedSlots(slots);
+        const result = await getBookedSlotsForDate(selectedDate);
+        if (!isMounted) return;
+
+        if (result?.error) {
+          setBookedSlots([]);
+          setSlotsError(result.error);
+        } else {
+          setBookedSlots(Array.isArray(result?.slots) ? result.slots : []);
         }
       } catch (err) {
         console.error("Gagal load slot:", err);
+        if (isMounted) {
+          setBookedSlots([]);
+          setSlotsError("Gagal memuat ketersediaan jadwal dari server.");
+        }
       } finally {
         if (isMounted) setIsLoadingSlots(false);
       }
@@ -75,7 +89,7 @@ export default function BookingCalendar({
     return () => {
       isMounted = false;
     };
-  }, [selectedDate]);
+  }, [selectedDate, reloadKey]);
 
   // Navigasi Bulan
   function prevMonth() {
@@ -244,6 +258,23 @@ export default function BookingCalendar({
               )}
             </div>
 
+            {slotsError && (
+              <div className="flex flex-col gap-2 rounded-xl border border-amber-500/30 bg-amber-950/20 px-3 py-2.5 text-xs text-amber-200 sm:flex-row sm:items-center sm:justify-between">
+                <span className="flex items-start gap-2">
+                  <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  <span>{slotsError}</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setReloadKey((prev) => prev + 1)}
+                  disabled={isLoadingSlots}
+                  className="shrink-0 self-start rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 font-semibold text-amber-200 transition-colors hover:bg-amber-500/20 disabled:opacity-50 sm:self-auto"
+                >
+                  Coba lagi
+                </button>
+              </div>
+            )}
+
             {/* DAFTAR SLOT */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 pt-1">
               {STUDIO_TIME_SLOTS.map((slot) => {
@@ -252,16 +283,19 @@ export default function BookingCalendar({
                   selectedSlot &&
                   selectedSlot.start === slot.start &&
                   selectedSlot.end === slot.end;
+                const isUnavailable = booked || Boolean(slotsError);
 
                 return (
                   <button
                     key={slot.id}
                     type="button"
-                    disabled={booked || isLoadingSlots}
+                    disabled={isUnavailable || isLoadingSlots}
                     onClick={() => onSlotChange(slot)}
                     className={`relative p-3.5 rounded-2xl border text-left transition-all ${
                       booked
                         ? "bg-rose-950/20 border-rose-500/20 opacity-60 cursor-not-allowed"
+                        : slotsError
+                        ? "bg-neutral-950/50 border-white/5 opacity-50 cursor-not-allowed"
                         : isSelected
                         ? "bg-amber-500/15 border-amber-500/60 shadow-[0_0_20px_rgba(245,158,11,0.2)] scale-[1.02] cursor-pointer"
                         : "bg-neutral-950/50 border-white/5 hover:border-amber-500/30 hover:bg-neutral-950/80 cursor-pointer"
@@ -275,6 +309,11 @@ export default function BookingCalendar({
                         <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/30">
                           <AlertCircle className="w-2.5 h-2.5" />
                           Terisi (Booked)
+                        </span>
+                      ) : slotsError ? (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-neutral-800 text-neutral-400 border border-white/10">
+                          <AlertCircle className="w-2.5 h-2.5" />
+                          Belum bisa dicek
                         </span>
                       ) : isSelected ? (
                         <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/30 text-amber-200 border border-amber-500/40">
@@ -300,6 +339,7 @@ export default function BookingCalendar({
 
             <p className="text-[11px] text-neutral-500 italic pt-2">
               *Jadwal yang ditandai merah telah dipesan oleh klien lain dan dikunci secara otomatis oleh sistem anti-bentrok.
+              Slot yang belum bisa dicek tidak dapat dipilih sampai ketersediaan berhasil dimuat.
             </p>
           </motion.div>
         )}
