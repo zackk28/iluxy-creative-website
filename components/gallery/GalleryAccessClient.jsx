@@ -10,6 +10,7 @@ export default function GalleryAccessClient({
   mediaAssets = [],
   initialSelections = [],
   isPreUnlocked = false,
+  isAdminReadOnly = false,
 }) {
   const router = useRouter();
   const [isUnlocked, setIsUnlocked] = useState(isPreUnlocked);
@@ -40,6 +41,7 @@ export default function GalleryAccessClient({
       gallery={gallery}
       mediaAssets={assets}
       initialSelections={selections}
+      isAdminReadOnly={isAdminReadOnly}
     />
   );
 }

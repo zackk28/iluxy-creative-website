@@ -37,6 +37,7 @@ export default function GalleryMasonryView({
   gallery,
   mediaAssets = [],
   initialSelections = [],
+  isAdminReadOnly = false,
 }) {
   const router = useRouter();
 
@@ -64,7 +65,9 @@ export default function GalleryMasonryView({
   const maxQuota = gallery?.max_selection_quota || 20;
   const selectedCount = Object.keys(selections).length;
   const isProofingLocked =
-    gallery?.status === "PROOFING_SUBMITTED" || gallery?.status === "CLOSED";
+    isAdminReadOnly ||
+    gallery?.status === "PROOFING_SUBMITTED" ||
+    gallery?.status === "CLOSED";
 
   const booking = gallery?.bookings;
   const invoice = Array.isArray(booking?.invoices) ? booking?.invoices[0] : booking?.invoices;
@@ -202,7 +205,28 @@ export default function GalleryMasonryView({
   }
 
   return (
-    <div className="w-full max-w-7xl mx-auto space-y-8 pb-32">
+    <div className="w-full max-w-7xl mx-auto space-y-6 pb-32">
+      <div>
+        <Link
+          href={isAdminReadOnly ? "/admin/galeri" : "/galeri-privat"}
+          className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-neutral-900/70 px-3.5 py-2 text-xs font-semibold text-neutral-300 transition-colors hover:border-amber-500/40 hover:bg-neutral-800 hover:text-white"
+        >
+          <ChevronLeft className="h-4 w-4 text-amber-400" />
+          <span>
+            {isAdminReadOnly ? "Kembali ke Manajemen Galeri" : "Kembali ke Galeri Privat"}
+          </span>
+        </Link>
+      </div>
+
+      {isAdminReadOnly && (
+        <div className="flex items-center gap-2.5 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-200">
+          <ShieldCheck className="h-4 w-4 shrink-0 text-amber-400" />
+          <span>
+            <strong className="text-white">Mode Pratinjau Admin:</strong> Anda hanya dapat melihat galeri dan hasil pilihan klien. Pemilihan serta finalisasi foto cetak album khusus dilakukan oleh klien.
+          </span>
+        </div>
+      )}
+
       {/* 1. GALLERY HEADER */}
       <div className="p-6 sm:p-10 rounded-3xl bg-neutral-900/80 border border-white/10 backdrop-blur-2xl shadow-2xl space-y-6">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 border-b border-white/10 pb-6">
@@ -352,25 +376,35 @@ export default function GalleryMasonryView({
                   {/* Gradient Shadow Top & Bottom */}
                   <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/40 opacity-0 group-hover:opacity-100 transition-opacity" />
 
-                  {/* Top Floating Badge (Selection Checkbox) */}
-                  <div className="absolute top-3 right-3 z-10">
-                    <button
-                      type="button"
-                      disabled={isProofingLocked}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleToggleSelect(photo);
-                      }}
-                      className={`p-2.5 rounded-full transition-all cursor-pointer ${
-                        isSelected
-                          ? "bg-amber-400 text-neutral-950 shadow-lg shadow-amber-500/50 scale-110"
-                          : "bg-black/60 hover:bg-black/90 text-white/80 hover:text-white border border-white/20"
-                      }`}
-                      title={isSelected ? "Batalkan pilihan album" : "Pilih untuk dicetak ke album"}
-                    >
-                      <CheckCircle2 className="w-4 h-4" />
-                    </button>
-                  </div>
+                  {/* Top Floating Badge (Selection Checkbox — disembunyikan untuk Admin jika belum dipilih klien) */}
+                  {(!isAdminReadOnly || isSelected) && (
+                    <div className="absolute top-3 right-3 z-10">
+                      <button
+                        type="button"
+                        disabled={isProofingLocked}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleToggleSelect(photo);
+                        }}
+                        className={`p-2.5 rounded-full transition-all ${
+                          isProofingLocked ? "cursor-default" : "cursor-pointer"
+                        } ${
+                          isSelected
+                            ? "bg-amber-400 text-neutral-950 shadow-lg shadow-amber-500/50 scale-110"
+                            : "bg-black/60 hover:bg-black/90 text-white/80 hover:text-white border border-white/20"
+                        }`}
+                        title={
+                          isAdminReadOnly
+                            ? "Dipilih oleh klien"
+                            : isSelected
+                            ? "Batalkan pilihan album"
+                            : "Pilih untuk dicetak ke album"
+                        }
+                      >
+                        <CheckCircle2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  )}
 
                   {/* Bottom Hover Toolbar */}
                   <div className="absolute bottom-3 inset-x-3 z-10 flex items-center justify-between opacity-0 group-hover:opacity-100 transition-opacity">

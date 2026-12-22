@@ -68,6 +68,7 @@ async function GalleryContent({ params }) {
       mediaAssets={mediaAssets}
       initialSelections={selections}
       isPreUnlocked={isPreUnlocked}
+      isAdminReadOnly={isAdmin}
     />
   );
 }

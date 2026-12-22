@@ -15,24 +15,39 @@ import {
   FolderLock,
 } from "lucide-react";
 import AnimatedButton from "@/components/ui/AnimatedButton";
+import { resolveGalleryAccessSlug } from "@/lib/actions/gallery";
 
 export default function PrivateGalleryEntryClient({ userGalleries = [], isLoggedIn = false }) {
   const router = useRouter();
   const [accessSlug, setAccessSlug] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
+  const [isSearching, setIsSearching] = useState(false);
 
-  function handleSearchSubmit(e) {
+  async function handleSearchSubmit(e) {
     e.preventDefault();
     setErrorMessage("");
 
-    const cleaned = accessSlug.trim().toLowerCase().replace(/[^a-z0-9-]/g, "");
-
-    if (!cleaned || cleaned.length < 3) {
-      setErrorMessage("Silakan masukkan slug atau kode akses galeri yang valid.");
+    const trimmed = accessSlug.trim();
+    if (!trimmed || trimmed.length < 3) {
+      setErrorMessage("Silakan masukkan slug, kode booking, atau tautan galeri yang valid.");
       return;
     }
 
-    router.push(`/galeri/${cleaned}`);
+    setIsSearching(true);
+    try {
+      const res = await resolveGalleryAccessSlug(trimmed);
+      if (res?.error || !res?.slug) {
+        setErrorMessage(
+          res?.error || "Galeri tidak ditemukan. Periksa kembali slug atau kode booking."
+        );
+        return;
+      }
+      router.push(`/galeri/${res.slug}`);
+    } catch {
+      setErrorMessage("Gagal mencari galeri. Silakan coba lagi.");
+    } finally {
+      setIsSearching(false);
+    }
   }
 
   return (
@@ -64,7 +79,7 @@ export default function PrivateGalleryEntryClient({ userGalleries = [], isLogged
               type="text"
               value={accessSlug}
               onChange={(e) => setAccessSlug(e.target.value)}
-              placeholder="Contoh: wedding-zackri-sarah"
+              placeholder="Slug, judul, kode booking, atau link /galeri/..."
               className="w-full pl-11 pr-4 py-3.5 rounded-2xl bg-neutral-950 border border-white/10 text-xs sm:text-sm text-white placeholder-neutral-500 focus:outline-none focus:border-amber-400 transition-colors"
             />
           </div>
@@ -79,9 +94,11 @@ export default function PrivateGalleryEntryClient({ userGalleries = [], isLogged
           <AnimatedButton
             variant="primary"
             type="submit"
+            isLoading={isSearching}
+            disabled={isSearching}
             className="w-full py-3.5 text-xs uppercase font-extrabold tracking-wider shadow-lg shadow-amber-500/30"
           >
-            <span>Buka Gerbang Galeri</span>
+            <span>{isSearching ? "Mencari Galeri..." : "Buka Gerbang Galeri"}</span>
             <ArrowRight className="w-4 h-4 ml-1.5" />
           </AnimatedButton>
         </form>

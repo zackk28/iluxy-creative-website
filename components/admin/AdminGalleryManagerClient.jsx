@@ -1,13 +1,17 @@
 "use client";
 
-import React, { useState, useRef } from "react";
+import React, { useState, useRef, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
+
+const emptySubscribe = () => () => {};
 import {
   createOrUpdateBookingGallery,
   uploadGalleryPhotosBatch,
   saveGalleryMasterZip,
   getGalleryProofingDetails,
+  updateGalleryStatusAdmin,
+  resetGalleryPinAdmin,
   deleteGalleryPhoto,
 } from "@/lib/actions/gallery";
 import { buildGalleryReadyWaUrl } from "@/lib/notifications/whatsapp";
@@ -47,6 +51,12 @@ export default function AdminGalleryManagerClient({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState("");
   const [formSuccess, setFormSuccess] = useState("");
+  const [selectedBookingId, setSelectedBookingId] = useState("");
+  const [maxQuota, setMaxQuota] = useState(20);
+
+  const selectedBookingObj = unassignedBookings.find(
+    (b) => b.id === selectedBookingId
+  );
 
   // Upload states
   const [uploadFiles, setUploadFiles] = useState([]);
@@ -54,12 +64,31 @@ export default function AdminGalleryManagerClient({
   const [uploadProgress, setUploadProgress] = useState(0);
   const [uploadStatusText, setUploadStatusText] = useState("");
   const fileInputRef = useRef(null);
+  const cancelUploadRef = useRef(false);
+
+  const handleClearSelectedPhotos = () => {
+    setUploadFiles([]);
+    if (fileInputRef.current) fileInputRef.current.value = "";
+    toast.success("Pilihan foto dibatalkan.");
+  };
+
+  const handleCancelUpload = () => {
+    cancelUploadRef.current = true;
+    setUploadStatusText("Membatalkan upload & membersihkan antrean...");
+  };
 
   // Master ZIP upload states
   const [masterZipFile, setMasterZipFile] = useState(null);
   const [isUploadingZip, setIsUploadingZip] = useState(false);
   const [zipStatusText, setZipStatusText] = useState("");
   const zipInputRef = useRef(null);
+
+  // Origin aman untuk SSR & hydration (tanpa mismatch window.location.origin)
+  const siteOrigin = useSyncExternalStore(
+    emptySubscribe,
+    () => window.location.origin,
+    () => ""
+  );
 
   // Copy PIN/Link feedback
   const [copiedId, setCopiedId] = useState(null);
@@ -68,6 +97,29 @@ export default function AdminGalleryManagerClient({
   const [proofingGallery, setProofingGallery] = useState(null);
   const [proofingItems, setProofingItems] = useState([]);
   const [isLoadingProofing, setIsLoadingProofing] = useState(false);
+  const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
+
+  const handleUpdateGalleryStatus = async (galleryId, nextStatus) => {
+    setIsUpdatingStatus(true);
+    try {
+      const res = await updateGalleryStatusAdmin(galleryId, nextStatus);
+      if (res?.error) {
+        toast.error(res.error);
+        return;
+      }
+      setGalleries((prev) =>
+        prev.map((g) => (g.id === galleryId ? { ...g, status: nextStatus } : g))
+      );
+      setProofingGallery((prev) =>
+        prev && prev.id === galleryId ? { ...prev, status: nextStatus } : prev
+      );
+      toast.success(res.message);
+    } catch {
+      toast.error("Gagal memperbarui status galeri.");
+    } finally {
+      setIsUpdatingStatus(false);
+    }
+  };
 
   const handleOpenProofingViewer = async (gal) => {
     setProofingGallery(gal);
@@ -122,11 +174,27 @@ export default function AdminGalleryManagerClient({
     URL.revokeObjectURL(url);
   };
 
+  const handleResetPin = async (galleryId) => {
+    const newPin = prompt("Masukkan PIN 6 digit baru untuk galeri ini:", "123456");
+    if (!newPin) return;
+    const res = await resetGalleryPinAdmin(galleryId, newPin);
+    if (res?.error) {
+      toast.error(res.error);
+      return;
+    }
+    setGalleries((prev) =>
+      prev.map((g) => (g.id === galleryId ? { ...g, display_pin: res.pin } : g))
+    );
+    toast.success(res.message);
+  };
+
   const handleCopyLink = (slug, pin, id) => {
     const origin = typeof window !== "undefined" ? window.location.origin : "";
-    const text = `Halo, galeri foto Anda dari Iluxy Creative sudah siap!\n\n🔗 Link: ${origin}/galeri/${slug}\n🔑 PIN Akses: ${pin}\n\nSilakan pilih foto favorit Anda untuk dicetak ke dalam album.`;
+    const pinText = pin || "(Belum diatur — klik Atur PIN)";
+    const text = `Halo, galeri foto Anda dari Iluxy Creative sudah siap!\n\nLink: ${origin}/galeri/${slug}\nPIN Akses: ${pinText}\n\nSilakan pilih foto favorit Anda untuk dicetak ke dalam album.`;
     navigator.clipboard.writeText(text);
     setCopiedId(id);
+    toast.success("Tautan galeri berhasil disalin.");
     setTimeout(() => setCopiedId(null), 2500);
   };
 
@@ -265,9 +333,13 @@ export default function AdminGalleryManagerClient({
     }
 
     const supabase = createClient();
+    cancelUploadRef.current = false;
     setIsWatermarking(true);
     setUploadProgress(0);
     setUploadStatusText("Memulai watermark & upload ke Supabase Storage...");
+
+    const uploadedWmPaths = [];
+    const uploadedOrigPaths = [];
 
     try {
       const processedMetadata = [];
@@ -275,12 +347,38 @@ export default function AdminGalleryManagerClient({
       const folder = sanitizeBaseName(selectedGallery.access_slug || selectedGallery.id);
 
       for (let i = 0; i < uploadFiles.length; i++) {
+        if (cancelUploadRef.current) {
+          if (uploadedWmPaths.length > 0) {
+            await supabase.storage.from("gallery-watermarked").remove(uploadedWmPaths);
+          }
+          if (uploadedOrigPaths.length > 0) {
+            await supabase.storage.from("gallery-originals").remove(uploadedOrigPaths);
+          }
+          setUploadProgress(0);
+          setUploadStatusText("");
+          toast.info("Upload dibatalkan.");
+          return;
+        }
+
         const file = uploadFiles[i];
         setUploadStatusText(`Watermark & upload foto ${i + 1} dari ${uploadFiles.length}...`);
 
         const result = await processWatermark(file);
         if (!result?.blob) {
           throw new Error(`Gagal merender watermark untuk "${file.name}".`);
+        }
+
+        if (cancelUploadRef.current) {
+          if (uploadedWmPaths.length > 0) {
+            await supabase.storage.from("gallery-watermarked").remove(uploadedWmPaths);
+          }
+          if (uploadedOrigPaths.length > 0) {
+            await supabase.storage.from("gallery-originals").remove(uploadedOrigPaths);
+          }
+          setUploadProgress(0);
+          setUploadStatusText("");
+          toast.info("Upload dibatalkan.");
+          return;
         }
 
         const safeBase = `${batchStamp}-${i + 1}-${sanitizeBaseName(file.name)}`;
@@ -302,6 +400,8 @@ export default function AdminGalleryManagerClient({
           );
         }
 
+        uploadedWmPaths.push(wmPath);
+
         // 2. Upload foto asli resolusi penuh ke bucket privat 'gallery-originals'
         const { error: origUploadErr } = await supabase.storage
           .from("gallery-originals")
@@ -311,11 +411,14 @@ export default function AdminGalleryManagerClient({
           });
 
         if (origUploadErr) {
+          uploadedWmPaths.pop();
           await supabase.storage.from("gallery-watermarked").remove([wmPath]);
           throw new Error(
             `Gagal upload original "${file.name}" ke bucket gallery-originals: ${origUploadErr.message}`
           );
         }
+
+        uploadedOrigPaths.push(origPath);
 
         const { data: wmPublic } = supabase.storage
           .from("gallery-watermarked")
@@ -347,10 +450,35 @@ export default function AdminGalleryManagerClient({
       setUploadStatusText("Selesai! Galeri berhasil dipublikasikan.");
       toast.success(`Sukses! ${processedMetadata.length} foto berhasil diunggah ke Storage.`);
 
+      // Perbarui state lokal & tetap di tab Upload (siap upload batch berikutnya atau Master ZIP)
+      const addedAssets = Array.from({ length: processedMetadata.length }, (_, idx) => ({
+        id: `uploaded-${batchStamp}-${idx}`,
+      }));
+      setGalleries((prev) =>
+        prev.map((g) =>
+          g.id === selectedGallery.id
+            ? {
+                ...g,
+                status: g.status === "DRAFT" ? "PUBLISHED" : g.status,
+                media_assets: [...(g.media_assets || []), ...addedAssets],
+              }
+            : g
+        )
+      );
+      setSelectedGallery((prev) =>
+        prev
+          ? {
+              ...prev,
+              status: prev.status === "DRAFT" ? "PUBLISHED" : prev.status,
+              media_assets: [...(prev.media_assets || []), ...addedAssets],
+            }
+          : prev
+      );
+
       setUploadFiles([]);
       if (fileInputRef.current) fileInputRef.current.value = "";
-      setActiveTab("list");
-      window.location.reload();
+      setUploadProgress(0);
+      setUploadStatusText("");
     } catch (err) {
       console.error(err);
       toast.error(err?.message || "Terjadi kesalahan saat memproses dan mengunggah foto.");
@@ -464,19 +592,6 @@ export default function AdminGalleryManagerClient({
             <FolderPlus className="w-3.5 h-3.5" />
             <span>Buat Galeri Baru</span>
           </button>
-          {selectedGallery && (
-            <button
-              onClick={() => setActiveTab("upload")}
-              className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
-                activeTab === "upload"
-                  ? "bg-amber-500 text-neutral-950 shadow-md"
-                  : "text-neutral-400 hover:text-white"
-              }`}
-            >
-              <UploadCloud className="w-3.5 h-3.5" />
-              <span>Mass Upload</span>
-            </button>
-          )}
         </div>
       </div>
 
@@ -578,13 +693,21 @@ export default function AdminGalleryManagerClient({
                           <span className="text-neutral-400">Slug:</span>
                           <span className="font-mono text-amber-300 font-semibold">/galeri/{gal.access_slug}</span>
                         </div>
-                        <div className="flex items-center justify-between">
+                        <div className="flex items-center justify-between gap-2">
                           <span className="text-neutral-400">PIN 6-Digit:</span>
-                          <span className="font-mono font-black text-white tracking-widest">
-                            {String(gal.access_pin_hash || "").startsWith("scrypt:")
-                              ? "Terenkripsi (scrypt)"
-                              : gal.access_pin_hash}
-                          </span>
+                          {gal.display_pin ? (
+                            <span className="font-mono font-black text-white tracking-widest">
+                              {gal.display_pin}
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => handleResetPin(gal.id)}
+                              className="text-[11px] font-bold text-amber-400 hover:text-amber-300 underline underline-offset-2 cursor-pointer"
+                            >
+                              Atur PIN Baru
+                            </button>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -593,7 +716,7 @@ export default function AdminGalleryManagerClient({
                     <div className="space-y-2 pt-2 border-t border-white/5">
                       <div className="grid grid-cols-2 gap-2">
                         <button
-                          onClick={() => handleCopyLink(gal.access_slug, gal.access_pin_hash, gal.id)}
+                          onClick={() => handleCopyLink(gal.access_slug, gal.display_pin, gal.id)}
                           className="px-3 py-2 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-xs font-semibold text-neutral-200 flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                         >
                           {copiedId === gal.id ? (
@@ -635,9 +758,8 @@ export default function AdminGalleryManagerClient({
                             clientName: gal.bookings?.customers?.users?.full_name,
                             galleryTitle: gal.title,
                             slug: gal.access_slug,
-                            pin: gal.access_pin_hash,
-                            origin:
-                              typeof window !== "undefined" ? window.location.origin : "",
+                            pin: gal.display_pin || "(Minta PIN ke admin)",
+                            origin: siteOrigin,
                           });
                           return waUrl ? (
                             <a
@@ -730,6 +852,17 @@ export default function AdminGalleryManagerClient({
                 <select
                   name="bookingId"
                   required
+                  value={selectedBookingId}
+                  onChange={(e) => {
+                    const nextId = e.target.value;
+                    setSelectedBookingId(nextId);
+                    const matched = unassignedBookings.find((b) => b.id === nextId);
+                    if (matched?.packages?.max_photos_retouch) {
+                      setMaxQuota(Number(matched.packages.max_photos_retouch));
+                    } else {
+                      setMaxQuota(20);
+                    }
+                  }}
                   className="w-full px-3.5 py-2.5 rounded-xl bg-neutral-950 border border-white/10 text-white text-xs focus:outline-none focus:border-amber-400"
                 >
                   <option value="">-- Pilih Booking Sesi Foto --</option>
@@ -797,11 +930,18 @@ export default function AdminGalleryManagerClient({
                 <input
                   type="number"
                   name="maxQuota"
-                  defaultValue={20}
+                  value={maxQuota}
+                  onChange={(e) => setMaxQuota(e.target.value)}
                   min={1}
-                  max={100}
+                  max={500}
                   className="w-full px-3.5 py-2.5 rounded-xl bg-neutral-950 border border-white/10 text-white text-xs text-center focus:outline-none focus:border-amber-400"
                 />
+                {selectedBookingObj?.packages?.max_photos_retouch && (
+                  <p className="mt-1 text-[10px] text-amber-300/90">
+                    Otomatis sesuai paket {selectedBookingObj.packages.name} (
+                    {selectedBookingObj.packages.max_photos_retouch} foto).
+                  </p>
+                )}
               </div>
             </div>
 
@@ -878,9 +1018,24 @@ export default function AdminGalleryManagerClient({
             </p>
 
             {uploadFiles.length > 0 && (
-              <div className="mt-4 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amber-500 text-neutral-950 text-xs font-black">
-                <Check className="w-3.5 h-3.5" />
-                <span>{uploadFiles.length} Foto Dipilih Siap Diunggah</span>
+              <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amber-500 text-neutral-950 text-xs font-black">
+                  <Check className="w-3.5 h-3.5" />
+                  <span>{uploadFiles.length} Foto Dipilih Siap Diunggah</span>
+                </div>
+                {!isWatermarking && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleClearSelectedPhotos();
+                    }}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-rose-950/60 hover:bg-rose-900/70 border border-rose-500/40 text-rose-200 text-xs font-bold cursor-pointer transition-colors"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                    <span>Batal Pilih</span>
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -888,12 +1043,21 @@ export default function AdminGalleryManagerClient({
           {/* Progress Bar Saat Memproses */}
           {isWatermarking && (
             <div className="p-5 rounded-2xl bg-neutral-950 border border-amber-500/30 mb-6 space-y-3">
-              <div className="flex items-center justify-between text-xs font-semibold">
-                <span className="text-amber-400 flex items-center gap-2">
-                  <Sparkles className="w-4 h-4 animate-spin" />
-                  <span>{uploadStatusText}</span>
+              <div className="flex items-center justify-between gap-3 text-xs font-semibold">
+                <span className="text-amber-400 flex items-center gap-2 min-w-0 truncate">
+                  <Sparkles className="w-4 h-4 shrink-0 animate-spin" />
+                  <span className="truncate">{uploadStatusText}</span>
                 </span>
-                <span className="text-white font-mono">{uploadProgress}%</span>
+                <div className="flex items-center gap-3 shrink-0">
+                  <span className="text-white font-mono">{uploadProgress}%</span>
+                  <button
+                    type="button"
+                    onClick={handleCancelUpload}
+                    className="px-2.5 py-1 rounded-lg bg-rose-950/60 hover:bg-rose-900/70 border border-rose-500/40 text-rose-200 text-[11px] font-bold cursor-pointer transition-colors"
+                  >
+                    Batalkan Upload
+                  </button>
+                </div>
               </div>
               <div className="w-full h-2 rounded-full bg-neutral-800 overflow-hidden">
                 <div
@@ -905,19 +1069,31 @@ export default function AdminGalleryManagerClient({
           )}
 
           {/* Action Button */}
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <span className="text-xs text-neutral-500">
               * Watermark tidak merusak file asli yang disimpan terpisah untuk Master ZIP.
             </span>
 
-            <button
-              onClick={handleStartMassUpload}
-              disabled={isWatermarking || uploadFiles.length === 0}
-              className="px-6 py-3 rounded-xl bg-gradient-to-r from-amber-500 to-amber-400 hover:from-amber-400 hover:to-amber-300 text-neutral-950 font-black text-xs uppercase tracking-wider flex items-center gap-2 disabled:opacity-50 cursor-pointer shadow-lg shadow-amber-500/20"
-            >
-              <Sparkles className="w-4 h-4" />
-              <span>Proses Auto-Watermark & Terbitkan</span>
-            </button>
+            <div className="flex items-center gap-2">
+              {uploadFiles.length > 0 && !isWatermarking && (
+                <button
+                  type="button"
+                  onClick={handleClearSelectedPhotos}
+                  className="px-4 py-3 rounded-xl bg-neutral-800 hover:bg-neutral-700 border border-white/10 text-neutral-200 font-bold text-xs cursor-pointer transition-colors"
+                >
+                  Batal
+                </button>
+              )}
+
+              <button
+                onClick={handleStartMassUpload}
+                disabled={isWatermarking || uploadFiles.length === 0}
+                className="px-6 py-3 rounded-xl bg-gradient-to-r from-amber-500 to-amber-400 hover:from-amber-400 hover:to-amber-300 text-neutral-950 font-black text-xs uppercase tracking-wider flex items-center gap-2 disabled:opacity-50 cursor-pointer shadow-lg shadow-amber-500/20"
+              >
+                <Sparkles className="w-4 h-4" />
+                <span>Proses Auto-Watermark & Terbitkan</span>
+              </button>
+            </div>
           </div>
 
           {/* PANEL UPLOAD ARSIP MASTER ZIP ASLI */}
@@ -958,6 +1134,20 @@ export default function AdminGalleryManagerClient({
                 onChange={(e) => setMasterZipFile(e.target.files?.[0] || null)}
                 className="flex-1 text-xs text-neutral-300 file:mr-3 file:py-2 file:px-3.5 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-neutral-800 file:text-neutral-200 hover:file:bg-neutral-700 cursor-pointer"
               />
+
+              {masterZipFile && !isUploadingZip && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMasterZipFile(null);
+                    if (zipInputRef.current) zipInputRef.current.value = "";
+                    toast.success("Pilihan file ZIP dibatalkan.");
+                  }}
+                  className="px-4 py-2.5 rounded-xl bg-neutral-800 hover:bg-neutral-700 border border-white/10 text-neutral-200 font-bold text-xs cursor-pointer transition-colors"
+                >
+                  Batal
+                </button>
+              )}
 
               <button
                 type="button"
@@ -1006,6 +1196,37 @@ export default function AdminGalleryManagerClient({
               >
                 <X className="w-4 h-4" />
               </button>
+            </div>
+
+            {/* Kontrol Status Kurasi / Galeri (Admin) */}
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/10 bg-neutral-950/60 p-3">
+              <span className="text-[11px] font-semibold text-neutral-300">
+                Ubah Status Kurasi:
+              </span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {[
+                  { id: "PUBLISHED", label: "Buka Kurasi" },
+                  { id: "PROOFING_SUBMITTED", label: "Kurasi Terkirim" },
+                  { id: "CLOSED", label: "Tutup Galeri" },
+                ].map((opt) => {
+                  const isActive = proofingGallery.status === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      disabled={isUpdatingStatus || isActive}
+                      onClick={() => handleUpdateGalleryStatus(proofingGallery.id, opt.id)}
+                      className={`rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition-colors ${
+                        isActive
+                          ? "bg-amber-500 text-neutral-950 cursor-default"
+                          : "bg-neutral-800 text-neutral-300 hover:bg-neutral-700 hover:text-white cursor-pointer disabled:opacity-50"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             {isLoadingProofing ? (
