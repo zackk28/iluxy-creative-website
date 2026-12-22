@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getAuthenticatedUserWithRole } from "@/lib/supabase/roles";
-import { getAdminGalleriesOverview } from "@/lib/actions/gallery";
+import { fetchAdminGalleriesOverview } from "@/lib/queries/admin";
 import AdminGalleryManagerClient from "@/components/admin/AdminGalleryManagerClient";
 
 export const metadata = {
@@ -25,7 +25,7 @@ async function AdminGalleryContent() {
     redirect("/dashboard");
   }
 
-  const { galleries, unassignedBookings } = await getAdminGalleriesOverview();
+  const { galleries, unassignedBookings } = await fetchAdminGalleriesOverview(supabase);
 
   return (
     <AdminGalleryManagerClient

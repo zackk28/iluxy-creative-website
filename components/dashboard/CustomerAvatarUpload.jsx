@@ -4,6 +4,7 @@ import React, { useState, useRef } from "react";
 import Image from "next/image";
 import { Camera, Loader2, Sparkles, CheckCircle2, AlertCircle } from "lucide-react";
 import { updateProfileAvatar } from "@/lib/actions/auth";
+import { notifyAuthChanged } from "@/lib/authEvents";
 
 export default function CustomerAvatarUpload({ currentAvatarUrl, fullName = "Pelanggan" }) {
   const [avatarUrl, setAvatarUrl] = useState(currentAvatarUrl);
@@ -40,6 +41,7 @@ export default function CustomerAvatarUpload({ currentAvatarUrl, fullName = "Pel
         setErrorMessage(res.error);
       } else if (res.success && res.avatarUrl) {
         setAvatarUrl(res.avatarUrl);
+        notifyAuthChanged();
         setSuccessMessage("Foto profil berhasil diperbarui!");
         setTimeout(() => setSuccessMessage(""), 3000);
       }

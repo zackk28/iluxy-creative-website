@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getAuthenticatedUserWithRole } from "@/lib/supabase/roles";
-import { getAdminCustomersDirectory } from "@/lib/actions/admin";
+import { fetchAdminCustomersDirectory } from "@/lib/queries/admin";
 import AdminCustomersClient from "@/components/admin/AdminCustomersClient";
 
 export const metadata = {
@@ -25,7 +25,7 @@ async function AdminCustomersContent() {
     redirect("/dashboard");
   }
 
-  const customers = await getAdminCustomersDirectory();
+  const customers = await fetchAdminCustomersDirectory(supabase);
 
   return <AdminCustomersClient initialCustomers={customers || []} />;
 }

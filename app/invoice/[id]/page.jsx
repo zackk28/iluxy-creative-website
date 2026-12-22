@@ -2,7 +2,7 @@ import React, { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { getInvoiceById } from "@/lib/actions/booking";
+import { fetchInvoiceById } from "@/lib/queries/booking";
 import InvoiceDetailClient from "@/components/invoice/InvoiceDetailClient";
 
 export const metadata = {
@@ -33,7 +33,8 @@ async function InvoiceContent({ params }) {
     redirect(`/login?redirect=/invoice/${id}`);
   }
 
-  const invoice = await getInvoiceById(id);
+  // RLS restricts invoices to their owner or admin; auth already checked above.
+  const invoice = await fetchInvoiceById(supabase, id);
 
   if (!invoice) {
     notFound();

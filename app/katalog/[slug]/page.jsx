@@ -4,7 +4,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { getPackageBySlug } from "@/lib/actions/packages";
+import { getPackageBySlugCached } from "@/lib/queries/packages";
 import { formatRupiah } from "@/lib/utils";
 import { AnimatedButton } from "@/components/ui/AnimatedButton";
 import { 
@@ -25,7 +25,7 @@ import {
 export async function generateMetadata({ params }) {
   await connection();
   const { slug } = await params;
-  const pkg = await getPackageBySlug(slug);
+  const pkg = await getPackageBySlugCached(slug);
 
   if (!pkg) {
     return {
@@ -52,7 +52,7 @@ async function PackageDetailContent({ params }) {
     redirect(`/login?redirect=/katalog/${slug}`);
   }
 
-  const pkg = await getPackageBySlug(slug);
+  const pkg = await getPackageBySlugCached(slug);
 
   if (!pkg) {
     notFound();

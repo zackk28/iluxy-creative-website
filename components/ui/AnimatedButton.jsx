@@ -1,7 +1,6 @@
 "use client";
 
 import React from "react";
-import { motion } from "framer-motion";
 import { Loader2 } from "lucide-react";
 
 export function AnimatedButton({
@@ -14,7 +13,7 @@ export function AnimatedButton({
   ...props
 }) {
   const baseStyles =
-    "relative inline-flex items-center justify-center font-semibold text-sm rounded-xl overflow-hidden px-5 py-3 transition-colors select-none cursor-pointer";
+    "relative inline-flex items-center justify-center font-semibold text-sm rounded-xl overflow-hidden px-5 py-3 transition-all duration-200 select-none cursor-pointer hover:scale-[1.02] active:scale-[0.96]";
 
   const variantStyles = {
     primary:
@@ -30,10 +29,7 @@ export function AnimatedButton({
   };
 
   return (
-    <motion.button
-      whileHover={{ scale: disabled || isLoading ? 1 : 1.02 }}
-      whileTap={{ scale: disabled || isLoading ? 1 : 0.96 }}
-      transition={{ type: "spring", stiffness: 400, damping: 20 }}
+    <button
       disabled={disabled || isLoading}
       onClick={onClick}
       className={`${baseStyles} ${variantStyles[variant] || variantStyles.primary} ${
@@ -54,7 +50,7 @@ export function AnimatedButton({
           {children}
         </span>
       )}
-    </motion.button>
+    </button>
   );
 }
 

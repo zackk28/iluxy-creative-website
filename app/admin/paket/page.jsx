@@ -27,11 +27,11 @@ async function AdminPackagesContent() {
   const [{ data: categories }, { data: packages }] = await Promise.all([
     supabase
       .from("package_categories")
-      .select("*")
+      .select("id, name, slug, description")
       .order("display_order", { ascending: true }),
     supabase
       .from("packages")
-      .select("*, package_categories(id, name, slug)")
+      .select("id, category_id, name, slug, price, dp_amount, duration_hours, max_photos_retouch, description, features, cover_image_url, is_active, created_at, package_categories(id, name, slug)")
       .order("created_at", { ascending: false }),
   ]);
 

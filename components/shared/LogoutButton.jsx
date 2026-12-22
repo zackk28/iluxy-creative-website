@@ -3,8 +3,8 @@
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { LogOut, Loader2 } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
 import { signOutClientSession } from "@/lib/actions/auth";
+import { notifyAuthChanged } from "@/lib/authEvents";
 
 export default function LogoutButton({
   label = "Keluar Sesi",
@@ -20,9 +20,8 @@ export default function LogoutButton({
     setIsLoggingOut(true);
 
     try {
-      const supabase = createClient();
-      await supabase.auth.signOut();
       await signOutClientSession();
+      notifyAuthChanged();
       onLoggedOut?.();
       router.replace("/login");
       router.refresh();

@@ -1,14 +1,13 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { motion } from "framer-motion";
-import { 
-  Camera, 
-  Images, 
-  User, 
-  Sparkles, 
+import {
+  Camera,
+  Images,
+  User,
+  Sparkles,
   LayoutDashboard,
   CreditCard,
   UploadCloud,
@@ -18,10 +17,9 @@ import {
   Home,
   LogIn,
   UserPlus,
-  Award
+  Award,
 } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
-import { fetchClientNavAuth } from "@/lib/supabase/clientAuth";
+import { useClientNavAuth } from "@/lib/hooks/useClientNavAuth";
 import { useLandingScrollSpy } from "@/lib/hooks/useLandingScrollSpy";
 import LogoutButton from "@/components/shared/LogoutButton";
 
@@ -49,42 +47,8 @@ const clientNavItems = [
 
 export default function MobileBottomBar() {
   const pathname = usePathname();
-  const [userProfile, setUserProfile] = useState(null);
+  const userProfile = useClientNavAuth();
   const { handleNavClick, isLandingItemActive } = useLandingScrollSpy(pathname);
-
-  useEffect(() => {
-    let active = true;
-    const supabase = createClient();
-
-    fetchClientNavAuth()
-      .then((profile) => {
-        if (active) setUserProfile(profile);
-      })
-      .catch(() => {
-        if (active) setUserProfile(null);
-      });
-
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((event) => {
-      if (event === "SIGNED_OUT") {
-        if (active) setUserProfile(null);
-      } else {
-        fetchClientNavAuth()
-          .then((profile) => {
-            if (active) setUserProfile(profile);
-          })
-          .catch(() => {
-            if (active) setUserProfile(null);
-          });
-      }
-    });
-
-    return () => {
-      active = false;
-      subscription?.unsubscribe();
-    };
-  }, [pathname]);
 
   const isLoggedIn = Boolean(userProfile);
   const isAdmin = userProfile?.role === "ADMIN";
@@ -121,42 +85,32 @@ export default function MobileBottomBar() {
               onClick={(e) => {
                 if (!isLoggedIn) handleNavClick(e, item.href);
               }}
-              className="relative flex flex-col items-center justify-center py-2 px-2.5 rounded-2xl flex-1 transition-all"
+              className="relative flex flex-col items-center justify-center py-2 px-2.5 rounded-2xl flex-1 transition-all active:scale-95"
             >
               {isActive && (
-                <motion.div
-                  layoutId="mobile-active-blob"
-                  className="absolute inset-0 bg-amber-500/15 rounded-2xl border border-amber-500/30"
-                  transition={{ type: "spring", stiffness: 400, damping: 30 }}
+                <span
+                  className="absolute inset-0 bg-amber-500/15 rounded-2xl border border-amber-500/30 transition-opacity duration-200"
                 />
               )}
-              <motion.div
-                whileTap={{ scale: 0.85 }}
-                className="relative z-10 flex flex-col items-center gap-1"
-              >
-                <Icon 
+              <div className="relative z-10 flex flex-col items-center gap-1 transition-transform active:scale-90">
+                <Icon
                   className={`w-5 h-5 transition-colors ${
                     isActive ? "text-amber-400" : "text-neutral-400"
-                  }`} 
+                  }`}
                 />
-                <span 
+                <span
                   className={`text-[9px] font-medium tracking-tight line-clamp-1 ${
                     isActive ? "text-white font-semibold" : "text-neutral-400"
                   }`}
                 >
                   {item.label}
                 </span>
-              </motion.div>
+              </div>
             </Link>
           );
         })}
 
-        {isLoggedIn && !isAdmin && (
-          <LogoutButton
-            variant="mobile-tab"
-            onLoggedOut={() => setUserProfile(null)}
-          />
-        )}
+        {isLoggedIn && !isAdmin && <LogoutButton variant="mobile-tab" />}
 
         {/* Floating Quick Action Button on Mobile */}
         <Link

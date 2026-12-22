@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getAuthenticatedUserWithRole } from "@/lib/supabase/roles";
-import { getAdminPaymentsList } from "@/lib/actions/crew";
+import { fetchAdminPaymentsList } from "@/lib/queries/admin";
 import AdminVerificationClient from "@/components/admin/AdminVerificationClient";
 
 export const metadata = {
@@ -29,7 +29,7 @@ async function VerificationContent() {
     redirect("/dashboard");
   }
 
-  const payments = await getAdminPaymentsList();
+  const payments = await fetchAdminPaymentsList(supabase);
 
   return <AdminVerificationClient initialPayments={payments} />;
 }

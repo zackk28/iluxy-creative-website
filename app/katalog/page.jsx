@@ -26,11 +26,11 @@ async function KatalogContent() {
   const [{ data: categories }, { data: packages }] = await Promise.all([
     supabase
       .from("package_categories")
-      .select("*")
+      .select("id, name, slug")
       .order("display_order", { ascending: true }),
     supabase
       .from("packages")
-      .select("*, package_categories(id, name, slug)")
+      .select("id, category_id, name, slug, price, dp_amount, duration_hours, max_photos_retouch, description, features, cover_image_url, package_categories(id, name, slug)")
       .eq("is_active", true)
       .order("price", { ascending: true }),
   ]);

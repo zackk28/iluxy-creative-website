@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { motion } from "framer-motion";
@@ -19,7 +19,6 @@ import {
 } from "lucide-react";
 import { AnimatedButton } from "@/components/ui/AnimatedButton";
 import { InteractiveCard } from "@/components/ui/InteractiveCard";
-import { SkeletonShimmer, PackageCardSkeleton } from "@/components/ui/SkeletonShimmer";
 import { formatRupiah } from "@/lib/utils";
 
 const featuredPackages = [
@@ -75,8 +74,6 @@ const featuredPackages = [
 ];
 
 export default function HomePage() {
-  const [showSkeletonDemo, setShowSkeletonDemo] = useState(false);
-
   return (
     <div className="relative overflow-hidden">
       {/* Background Ambient Glow */}
@@ -230,14 +227,8 @@ export default function HomePage() {
             </h2>
           </div>
 
-          {/* Micro-interaction controls for demo */}
+          {/* Lihat Semua Paket */}
           <div className="flex items-center gap-3">
-            <button
-              onClick={() => setShowSkeletonDemo(!showSkeletonDemo)}
-              className="text-xs px-3.5 py-2 rounded-lg border border-white/10 hover:border-amber-500/40 text-neutral-300 hover:text-white transition-colors cursor-pointer"
-            >
-              {showSkeletonDemo ? "Tampilkan Paket Asli" : "Simulasi Loading Skeleton"}
-            </button>
             <Link
               href="/katalog"
               className="text-xs font-bold text-amber-400 hover:text-amber-300 inline-flex items-center gap-1 transition-colors"
@@ -249,14 +240,7 @@ export default function HomePage() {
         </motion.div>
 
         {/* Grid Showcase */}
-        {showSkeletonDemo ? (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <PackageCardSkeleton />
-            <PackageCardSkeleton />
-            <PackageCardSkeleton />
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             {featuredPackages.map((pkg, pkgIdx) => (
               <motion.div
                 key={pkg.id}
@@ -330,8 +314,7 @@ export default function HomePage() {
               </InteractiveCard>
               </motion.div>
             ))}
-          </div>
-        )}
+        </div>
       </section>
 
       {/* 4. FOOTER */}

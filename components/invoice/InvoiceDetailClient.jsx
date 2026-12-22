@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -32,7 +33,12 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import InvoiceBarcode from "@/components/invoice/InvoiceBarcode";
 import InvoiceThermalReceipt from "@/components/invoice/InvoiceThermalReceipt";
-import PaymentUploadModal from "@/components/payment/PaymentUploadModal";
+
+// Load the upload modal (and framer-motion) only when the user opens it.
+const PaymentUploadModal = dynamic(
+  () => import("@/components/payment/PaymentUploadModal"),
+  { ssr: false }
+);
 import {
   formatDateShortWIB,
   formatDateWIB,
@@ -849,18 +855,20 @@ export default function InvoiceDetailClient({ invoice }) {
       </Tabs>
 
       {/* Modal Upload Bukti Bayar */}
-      <PaymentUploadModal
-        isOpen={isUploadOpen}
-        onClose={() => setIsUploadOpen(false)}
-        invoiceId={invoice.id}
-        dpAmount={dpAmount}
-        remainingAmount={remainingAmount}
-        totalAmount={totalAmount}
-        invoiceStatus={invoice.status}
-        onSuccess={() => {
-          router.refresh();
-        }}
-      />
+      {isUploadOpen && (
+        <PaymentUploadModal
+          isOpen={isUploadOpen}
+          onClose={() => setIsUploadOpen(false)}
+          invoiceId={invoice.id}
+          dpAmount={dpAmount}
+          remainingAmount={remainingAmount}
+          totalAmount={totalAmount}
+          invoiceStatus={invoice.status}
+          onSuccess={() => {
+            router.refresh();
+          }}
+        />
+      )}
     </div>
   );
 }

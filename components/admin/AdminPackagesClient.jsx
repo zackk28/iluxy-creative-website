@@ -32,7 +32,14 @@ import {
 export default function AdminPackagesClient({ initialPackages = [], categories = [] }) {
   const router = useRouter();
   const [packages, setPackages] = useState(initialPackages);
+  const [prevInitialPackages, setPrevInitialPackages] = useState(initialPackages);
   const [isModalOpen, setIsModalOpen] = useState(false);
+
+  // Sync refreshed server props without an extra effect/render cycle.
+  if (initialPackages !== prevInitialPackages) {
+    setPrevInitialPackages(initialPackages);
+    setPackages(initialPackages);
+  }
   const [editingPackage, setEditingPackage] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
@@ -84,15 +91,24 @@ export default function AdminPackagesClient({ initialPackages = [], categories =
 
   const handleToggleActive = async (pkg) => {
     const nextStatus = !pkg.is_active;
+    setPackages((prev) =>
+      prev.map((p) => (p.id === pkg.id ? { ...p, is_active: nextStatus } : p))
+    );
     try {
       const res = await togglePackageStatus(pkg.id, nextStatus);
       if (res?.error) {
+        setPackages((prev) =>
+          prev.map((p) => (p.id === pkg.id ? { ...p, is_active: pkg.is_active } : p))
+        );
         toast.error(res.error);
       } else {
         toast.success("Status paket diperbarui.");
         router.refresh();
       }
     } catch {
+      setPackages((prev) =>
+        prev.map((p) => (p.id === pkg.id ? { ...p, is_active: pkg.is_active } : p))
+      );
       toast.error("Gagal mengubah status paket.");
     }
   };

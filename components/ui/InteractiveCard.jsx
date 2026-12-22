@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useRef, useState } from "react";
-import { motion } from "framer-motion";
 
 export function InteractiveCard({ children, className = "", onClick }) {
   const cardRef = useRef(null);
@@ -18,15 +17,13 @@ export function InteractiveCard({ children, className = "", onClick }) {
   };
 
   return (
-    <motion.div
+    <div
       ref={cardRef}
       onMouseMove={handleMouseMove}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
       onClick={onClick}
-      whileHover={{ y: -6 }}
-      transition={{ type: "spring", stiffness: 300, damping: 20 }}
-      className={`group relative rounded-2xl bg-neutral-900/80 border border-white/10 p-5 overflow-hidden transition-shadow duration-300 hover:shadow-2xl hover:shadow-amber-500/10 cursor-pointer ${className}`}
+      className={`group relative rounded-2xl bg-neutral-900/80 border border-white/10 p-5 overflow-hidden transition-all duration-300 hover:-translate-y-1.5 hover:shadow-2xl hover:shadow-amber-500/10 cursor-pointer ${className}`}
     >
       {/* Dynamic Cursor Light Glow */}
       {isHovered && (
@@ -38,6 +35,6 @@ export function InteractiveCard({ children, className = "", onClick }) {
         />
       )}
       <div className="relative z-10">{children}</div>
-    </motion.div>
+    </div>
   );
 }

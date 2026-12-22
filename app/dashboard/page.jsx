@@ -5,7 +5,7 @@ import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getAuthenticatedUserWithRole } from "@/lib/supabase/roles";
 import LogoutButton from "@/components/shared/LogoutButton";
-import { getUserBookings } from "@/lib/actions/booking";
+import { fetchClientDashboardData } from "@/lib/queries/booking";
 import ClientBookingsList from "@/components/dashboard/ClientBookingsList";
 import CustomerAvatarUpload from "@/components/dashboard/CustomerAvatarUpload";
 import ClientProfileEditModal from "@/components/dashboard/ClientProfileEditModal";
@@ -25,7 +25,7 @@ import {
 async function DashboardContent() {
   await connection();
   const supabase = await createClient();
-  const { user, role } = await getAuthenticatedUserWithRole(supabase);
+  const { user, role, profile } = await getAuthenticatedUserWithRole(supabase);
 
   if (!user) {
     redirect("/login");
@@ -40,22 +40,10 @@ async function DashboardContent() {
     redirect("/admin/dashboard");
   }
 
-  const [{ data: dbUser }, { data: customer }, bookings] = await Promise.all([
-    supabase
-      .from("users")
-      .select("full_name, phone_number")
-      .eq("id", user.id)
-      .maybeSingle(),
-    supabase
-      .from("customers")
-      .select("avatar_url, address, city, instagram_handle")
-      .eq("user_id", user.id)
-      .maybeSingle(),
-    getUserBookings(),
-  ]);
+  const { customer, bookings } = await fetchClientDashboardData(supabase, user.id);
 
-  const resolvedFullName = dbUser?.full_name || fullName;
-  const resolvedPhone = dbUser?.phone_number || phoneNumber;
+  const resolvedFullName = profile?.full_name || fullName;
+  const resolvedPhone = profile?.phone_number || phoneNumber;
 
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8 md:py-12">

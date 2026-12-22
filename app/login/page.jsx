@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { AnimatedButton } from "@/components/ui/AnimatedButton";
 import { loginUser } from "@/lib/actions/auth";
+import { notifyAuthChanged } from "@/lib/authEvents";
 
 function LoginForm() {
   const router = useRouter();
@@ -49,6 +50,8 @@ function LoginForm() {
       }
 
       if (result?.success) {
+        // Sync persistent navbar auth state before navigating
+        notifyAuthChanged();
         // Redirect to target or role-based dashboard
         router.push(result.redirectTo || (result.role === "ADMIN" ? "/admin/dashboard" : "/dashboard"));
         router.refresh();

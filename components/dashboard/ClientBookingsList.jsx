@@ -24,6 +24,10 @@ import {
   getBookedSlotsForDate,
   rescheduleBooking,
 } from "@/lib/actions/booking";
+import {
+  getJakartaToday,
+  getSessionDayDiff,
+} from "@/lib/security/validation";
 
 function formatRupiah(amount) {
   return new Intl.NumberFormat("id-ID", {
@@ -124,8 +128,14 @@ export default function ClientBookingsList({ bookings = [] }) {
     }
   }
 
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
+  const today = getJakartaToday();
+
+  function openCancelModal(booking) {
+    setActionError("");
+    setActionSuccess("");
+    setCancellationReason("");
+    setCancelModalBooking(booking);
+  }
 
   async function handleConfirmCancel() {
     if (!cancelModalBooking) return;
@@ -192,9 +202,18 @@ export default function ClientBookingsList({ bookings = [] }) {
         const sessionDateObj = new Date(item.session_date);
         sessionDateObj.setHours(0, 0, 0, 0);
 
-        const diffTime = sessionDateObj.getTime() - today.getTime();
-        const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-        const canCancel = diffDays >= 3 && item.status !== "CANCELLED" && item.status !== "COMPLETED";
+        const diffDays = getSessionDayDiff(item.session_date, today);
+        const hasValidDate = Number.isFinite(diffDays);
+        const canCancel =
+          hasValidDate &&
+          diffDays >= 3 &&
+          item.status !== "CANCELLED" &&
+          item.status !== "COMPLETED";
+        const countdownLabel = hasValidDate
+          ? diffDays >= 0
+            ? `H-${diffDays}`
+            : `H+${Math.abs(diffDays)}`
+          : "H-3";
 
         const badge = statusBadges[item.status] || statusBadges.PENDING_DP;
         const invoiceData = Array.isArray(item.invoices) ? item.invoices[0] : item.invoices;
@@ -285,20 +304,24 @@ export default function ClientBookingsList({ bookings = [] }) {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setCancelModalBooking(item)}
+                    onClick={() => openCancelModal(item)}
                     className="px-3 py-2 rounded-xl bg-rose-950/30 hover:bg-rose-900/40 border border-rose-500/20 text-xs font-semibold text-rose-300 hover:text-rose-200 flex items-center gap-1.5 transition-colors cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
-                    <span>Batalkan (H-{diffDays})</span>
+                    <span>Batalkan ({countdownLabel})</span>
                   </button>
                 </>
               ) : item.status !== "CANCELLED" && item.status !== "COMPLETED" ? (
                 <span
-                  title="Jadwal tersisa kurang dari 3 hari. Pembatalan otomatis terkunci sesuai kebijakan studio."
+                  title={
+                    hasValidDate && diffDays < 0
+                      ? "Jadwal sesi sudah lewat. Hubungi admin studio bila perlu bantuan."
+                      : "Jadwal tersisa kurang dari 3 hari. Pembatalan otomatis terkunci sesuai kebijakan studio."
+                  }
                   className="px-3 py-1.5 rounded-xl bg-neutral-950 border border-white/5 text-[11px] text-neutral-500 flex items-center gap-1 cursor-help"
                 >
                   <ShieldCheck className="w-3.5 h-3.5 text-neutral-600" />
-                  <span>Terkunci (H-{diffDays})</span>
+                  <span>Terkunci ({countdownLabel})</span>
                 </span>
               ) : null}
             </div>

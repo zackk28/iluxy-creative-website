@@ -5,8 +5,8 @@ import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getAuthenticatedUserWithRole } from "@/lib/supabase/roles";
 import LogoutButton from "@/components/shared/LogoutButton";
-import { getAdminAnalyticsSummary } from "@/lib/actions/admin";
-import AdminAnalyticsChart from "@/components/admin/AdminAnalyticsChart";
+import { fetchAdminAnalyticsSummary } from "@/lib/queries/admin";
+import AdminAnalyticsChart from "@/components/admin/AdminAnalyticsChartLazy";
 import { 
   ShieldAlert, 
   CheckCircle, 
@@ -31,7 +31,7 @@ export const metadata = {
 async function AdminDashboardContent() {
   await connection();
   const supabase = await createClient();
-  const { user, role } = await getAuthenticatedUserWithRole(supabase);
+  const { user, role, profile } = await getAuthenticatedUserWithRole(supabase);
 
   if (!user) {
     redirect("/login?redirect=/admin/dashboard");
@@ -42,11 +42,11 @@ async function AdminDashboardContent() {
     redirect("/dashboard");
   }
 
-  const fullName = user.user_metadata?.full_name || "Admin Studio";
+  const fullName = profile?.full_name || user.user_metadata?.full_name || "Admin Studio";
   const email = user.email;
 
-  // Ambil Data Analitik Real-time
-  const analytics = await getAdminAnalyticsSummary();
+  // Ambil Data Analitik Real-time (otorisasi sudah diverifikasi di atas)
+  const analytics = await fetchAdminAnalyticsSummary(supabase);
 
   const formatRupiah = (val) => {
     return new Intl.NumberFormat("id-ID", {

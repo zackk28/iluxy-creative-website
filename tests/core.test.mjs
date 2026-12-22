@@ -13,11 +13,19 @@ import {
   formatWhatsAppNumber,
 } from "../lib/notifications/whatsapp.js";
 import {
+  getJakartaToday,
   getSafeImageExtension,
+  getSessionDayDiff,
   isAllowedImageMimeType,
   sanitizeRedirectUrl,
   validateImageMagicBytes,
 } from "../lib/security/validation.js";
+import {
+  constantTimePinEquals,
+  decryptGalleryPin,
+  encryptGalleryPin,
+  hashGalleryPin,
+} from "../lib/security/pinCrypto.js";
 
 test("terbilangRupiah converts Indonesian amounts accurately", () => {
   assert.equal(terbilangRupiah(0), "Nol Rupiah");
@@ -84,4 +92,33 @@ test("security validation rejects unsafe redirects, MIME types, and non-image ma
   // Too short or spoofed SVG payload
   assert.equal(validateImageMagicBytes(Buffer.from([0xff, 0xd8, 0xff])), false);
   assert.equal(validateImageMagicBytes(Buffer.from("<svg onload=alert(1)>")), false);
+});
+
+test("gallery PIN encryption, hashing, and constant-time verification work reliably", () => {
+  const encrypted = encryptGalleryPin("728491");
+  assert.ok(encrypted.startsWith("enc:"));
+  assert.notEqual(encrypted, "728491");
+  assert.equal(decryptGalleryPin(encrypted), "728491");
+  assert.equal(constantTimePinEquals("728491", encrypted), true);
+  assert.equal(constantTimePinEquals("000000", encrypted), false);
+
+  const hashed = hashGalleryPin("654321");
+  assert.ok(hashed.startsWith("scrypt:"));
+  assert.equal(decryptGalleryPin(hashed), null);
+  assert.equal(constantTimePinEquals("654321", hashed), true);
+  assert.equal(constantTimePinEquals("123456", hashed), false);
+
+  // Legacy plaintext compatibility
+  assert.equal(constantTimePinEquals("112233", "112233"), true);
+  assert.equal(constantTimePinEquals("112233", "998877"), false);
+});
+
+test("H-3 day difference uses the Asia/Jakarta calendar date consistently", () => {
+  // 22 Dec 2026 10:48 WIB == 03:48 UTC
+  const today = getJakartaToday(new Date("2026-12-22T03:48:00.000Z"));
+  assert.equal(today.toISOString(), "2026-12-22T00:00:00.000Z");
+  assert.equal(getSessionDayDiff("2026-12-25", today), 3);
+  assert.equal(getSessionDayDiff("2026-12-28", today), 6);
+  assert.equal(getSessionDayDiff("2026-12-19", today), -3);
+  assert.equal(getSessionDayDiff("invalid-date", today), null);
 });

@@ -15,7 +15,6 @@ import {
   deleteGalleryPhoto,
 } from "@/lib/actions/gallery";
 import { buildGalleryReadyWaUrl } from "@/lib/notifications/whatsapp";
-import { createClient } from "@/lib/supabase/client";
 import {
   UploadCloud,
   FolderPlus,
@@ -332,6 +331,7 @@ export default function AdminGalleryManagerClient({
       }
     }
 
+    const { createClient } = await import("@/lib/supabase/client");
     const supabase = createClient();
     cancelUploadRef.current = false;
     setIsWatermarking(true);
@@ -501,6 +501,7 @@ export default function AdminGalleryManagerClient({
       return;
     }
 
+    const { createClient } = await import("@/lib/supabase/client");
     const supabase = createClient();
     setIsUploadingZip(true);
     setZipStatusText("Mengunggah arsip Master ZIP ke bucket privat...");

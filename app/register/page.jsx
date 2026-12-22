@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { AnimatedButton } from "@/components/ui/AnimatedButton";
 import { registerClient } from "@/lib/actions/auth";
+import { notifyAuthChanged } from "@/lib/authEvents";
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -47,6 +48,7 @@ export default function RegisterPage() {
       if (result?.success) {
         setSuccessInfo(result);
         if (!result.needsEmailConfirmation) {
+          notifyAuthChanged();
           setTimeout(() => {
             router.push("/dashboard");
           }, 1500);

@@ -22,6 +22,27 @@ body {
   }
 }
 
+@keyframes nav-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-30px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes cta-shine {
+  0% {
+    transform: translateX(-180%) skewX(12deg);
+  }
+  70%,
+  100% {
+    transform: translateX(280%) skewX(12deg);
+  }
+}
+
 /* Custom dark scrollbar */
 ::-webkit-scrollbar {
   width: 6px;
